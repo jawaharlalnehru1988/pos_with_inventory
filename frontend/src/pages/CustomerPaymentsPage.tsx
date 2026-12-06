@@ -1,0 +1,151 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { Plus } from 'lucide-react';
+import { api } from '@/lib/api';
+import { TablePagination, TableToolbar, rsMoney } from '@/components/DataTableControls';
+
+interface CustomerPaymentRow {
+  id: number;
+  transaction_date: string;
+  reference_id?: number | null;
+  customer_name?: string | null;
+  account_name?: string | null;
+  description?: string | null;
+  amount: number;
+}
+
+function formatDateTime24(dateStr: string | null | undefined): string {
+  if (!dateStr) return '-';
+  const d = new Date(dateStr.replace(' ', 'T'));
+  if (Number.isNaN(d.getTime())) return dateStr;
+  const datePart = d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${datePart} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function CustomerPaymentsPage() {
+  const [pageSize, setPageSize] = useState(25);
+  const [tableSearch, setTableSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['customer-payments'],
+    queryFn: () =>
+      api.get<{
+        ok: boolean;
+        data: {
+          rows: CustomerPaymentRow[];
+          can_create: boolean;
+        };
+      }>('/api/v1/customer-payments'),
+  });
+
+  const rows = data?.data.rows ?? [];
+  const canCreate = data?.data.can_create ?? false;
+
+  const filtered = useMemo(() => {
+    const q = tableSearch.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(
+      (r) =>
+        (r.customer_name ?? `Customer #${r.reference_id ?? ''}`).toLowerCase().includes(q) ||
+        (r.account_name ?? '').toLowerCase().includes(q) ||
+        (r.description ?? '').toLowerCase().includes(q) ||
+        (r.transaction_date ?? '').toLowerCase().includes(q)
+    );
+  }, [rows, tableSearch]);
+
+  const totalEntries = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalEntries / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIdx = (safePage - 1) * pageSize;
+  const paginated = filtered.slice(startIdx, startIdx + pageSize);
+  const showingFrom = totalEntries === 0 ? 0 : startIdx + 1;
+  const showingTo = Math.min(startIdx + pageSize, totalEntries);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [tableSearch, pageSize]);
+
+  return (
+    <div className="space-y-4">
+      {/* Header Row (1:1 with resources/views/customer_payments/index.php) */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h4 className="text-xl font-bold text-gray-900 dark:text-white leading-tight">
+            Customer Payments
+          </h4>
+          <div className="text-xs text-gray-500 dark:text-gray-400">
+            Receipts from customers against outstanding balance.
+          </div>
+        </div>
+        {canCreate && (
+          <Link
+            to="/customer-payments/create"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0d6efd] hover:bg-[#0b5ed7] text-white text-xs font-semibold shadow-xs"
+          >
+            <Plus className="w-3.5 h-3.5" /> Record Payment
+          </Link>
+        )}
+      </div>
+
+      {/* DataTables Card */}
+      <div className="bg-white dark:bg-gray-800 rounded-[14px] border border-[#e6e8ee] dark:border-gray-700 shadow-[0_8px_24px_rgba(15,23,42,0.07)] overflow-hidden">
+        <TableToolbar pageSize={pageSize} onPageSize={setPageSize} search={tableSearch} onSearch={setTableSearch} />
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs sm:text-sm">
+            <thead className="bg-gray-50 dark:bg-gray-700/40 text-xs text-gray-500 dark:text-gray-400 border-b border-[#e6e8ee] dark:border-gray-700">
+              <tr>
+                <th className="text-left px-4 py-2.5 font-semibold">Date</th>
+                <th className="text-left px-3 py-2.5 font-semibold">Customer</th>
+                <th className="text-left px-3 py-2.5 font-semibold">Account</th>
+                <th className="text-left px-3 py-2.5 font-semibold">Description</th>
+                <th className="text-right px-4 py-2.5 font-semibold">Amount</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
+              {isLoading ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
+                    Loading customer payments...
+                  </td>
+                </tr>
+              ) : paginated.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
+                    No customer payments found.
+                  </td>
+                </tr>
+              ) : (
+                paginated.map((row) => (
+                  <tr key={row.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                    <td className="px-4 py-2.5 whitespace-nowrap">{formatDateTime24(row.transaction_date)}</td>
+                    <td className="px-3 py-2.5">{row.customer_name || `Customer #${row.reference_id ?? ''}`}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">{row.account_name || '-'}</td>
+                    <td className="px-3 py-2.5">{row.description || '-'}</td>
+                    <td className="px-4 py-2.5 text-right font-semibold whitespace-nowrap">{rsMoney(row.amount)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <TablePagination
+          showingFrom={showingFrom}
+          showingTo={showingTo}
+          totalEntries={totalEntries}
+          safePage={safePage}
+          totalPages={totalPages}
+          onPage={setCurrentPage}
+        />
+      </div>
+    </div>
+  );
+}

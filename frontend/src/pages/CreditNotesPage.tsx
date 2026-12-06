@@ -1,0 +1,229 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { Eye, Plus, X } from 'lucide-react';
+import { api } from '@/lib/api';
+import { TablePagination, TableToolbar, rsMoney } from '@/components/DataTableControls';
+
+interface CreditNoteRow {
+  id: number;
+  note_no: string;
+  note_date: string;
+  customer_name?: string | null;
+  invoice_no?: string | null;
+  reason?: string | null;
+  amount: number;
+  status: string;
+}
+
+function formatDateShort(dateStr: string | null | undefined): string {
+  if (!dateStr) return '-';
+  const d = new Date(dateStr.replace(' ', 'T'));
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+export function CreditNotesPage() {
+  const qc = useQueryClient();
+  const [pageSize, setPageSize] = useState(25);
+  const [tableSearch, setTableSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [viewId, setViewId] = useState<number | null>(null);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['credit-notes'],
+    queryFn: () =>
+      api.get<{
+        ok: boolean;
+        data: {
+          rows: CreditNoteRow[];
+          can_create: boolean;
+        };
+      }>('/api/v1/credit-notes'),
+  });
+
+  const { data: detailRes } = useQuery({
+    queryKey: ['credit-notes', 'detail', viewId],
+    queryFn: () =>
+      api.get<{
+        ok: boolean;
+        data: {
+          note: CreditNoteRow;
+          items: Array<{ id: number; description?: string; quantity: number; amount: number }>;
+        };
+      }>(`/api/v1/credit-notes/${viewId}`),
+    enabled: viewId !== null,
+  });
+
+  const statusMut = useMutation({
+    mutationFn: ({ id, nextStatus }: { id: number; nextStatus: string }) =>
+      api.post(`/api/v1/credit-notes/${id}/status`, { status: nextStatus }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['credit-notes'] });
+      void qc.invalidateQueries({ queryKey: ['credit-notes', 'detail', viewId] });
+      void qc.invalidateQueries({ queryKey: ['customers'] });
+    },
+  });
+
+  const rows = data?.data.rows ?? [];
+  const canCreate = data?.data.can_create ?? false;
+
+  const filtered = useMemo(() => {
+    const q = tableSearch.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(
+      (r) =>
+        r.note_no.toLowerCase().includes(q) ||
+        (r.customer_name ?? '').toLowerCase().includes(q) ||
+        (r.invoice_no ?? '').toLowerCase().includes(q) ||
+        (r.reason ?? '').toLowerCase().includes(q)
+    );
+  }, [rows, tableSearch]);
+
+  const totalEntries = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalEntries / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIdx = (safePage - 1) * pageSize;
+  const paginated = filtered.slice(startIdx, startIdx + pageSize);
+  const showingFrom = totalEntries === 0 ? 0 : startIdx + 1;
+  const showingTo = Math.min(startIdx + pageSize, totalEntries);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [tableSearch, pageSize]);
+
+  const statusBadge = (st: string) => {
+    if (st === 'issued') return 'bg-[#198754] text-white';
+    if (st === 'cancelled') return 'bg-[#dc3545] text-white';
+    return 'bg-[#6c757d] text-white';
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Header Row (1:1 with resources/views/credit_notes/index.php) */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h4 className="text-xl font-bold text-gray-900 dark:text-white leading-tight">Credit Notes</h4>
+          <div className="text-xs text-gray-500 dark:text-gray-400">
+            Customer credit notes reduce the customer&apos;s outstanding balance when issued.
+          </div>
+        </div>
+        {canCreate && (
+          <Link
+            to="/credit-notes/create"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0d6efd] hover:bg-[#0b5ed7] text-white text-xs font-semibold shadow-xs"
+          >
+            <Plus className="w-3.5 h-3.5" /> New Credit Note
+          </Link>
+        )}
+      </div>
+
+      {/* DataTables Card */}
+      <div className="bg-white dark:bg-gray-800 rounded-[14px] border border-[#e6e8ee] dark:border-gray-700 shadow-[0_8px_24px_rgba(15,23,42,0.07)] overflow-hidden">
+        <TableToolbar pageSize={pageSize} onPageSize={setPageSize} search={tableSearch} onSearch={setTableSearch} />
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs sm:text-sm">
+            <thead className="bg-gray-50 dark:bg-gray-700/40 text-xs text-gray-500 dark:text-gray-400 border-b border-[#e6e8ee] dark:border-gray-700">
+              <tr>
+                <th className="text-left px-4 py-2.5 font-semibold">Credit note</th>
+                <th className="text-left px-3 py-2.5 font-semibold">Date</th>
+                <th className="text-left px-3 py-2.5 font-semibold">Customer</th>
+                <th className="text-left px-3 py-2.5 font-semibold">Invoice</th>
+                <th className="text-left px-3 py-2.5 font-semibold">Reason</th>
+                <th className="text-right px-3 py-2.5 font-semibold">Amount</th>
+                <th className="text-left px-3 py-2.5 font-semibold">Status</th>
+                <th className="px-4 py-2.5" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
+              {isLoading ? (
+                <tr><td colSpan={8} className="px-4 py-8 text-center text-gray-400">Loading credit notes...</td></tr>
+              ) : paginated.length === 0 ? (
+                <tr><td colSpan={8} className="px-4 py-8 text-center text-gray-400">No credit notes found.</td></tr>
+              ) : (
+                paginated.map((row) => (
+                  <tr key={row.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                    <td className="px-4 py-2.5 font-semibold whitespace-nowrap">{row.note_no}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">{formatDateShort(row.note_date)}</td>
+                    <td className="px-3 py-2.5">{row.customer_name || '-'}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">{row.invoice_no || '-'}</td>
+                    <td className="px-3 py-2.5">{row.reason || '-'}</td>
+                    <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">{rsMoney(row.amount)}</td>
+                    <td className="px-3 py-2.5">
+                      <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold capitalize ${statusBadge(row.status)}`}>
+                        {row.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => setViewId(row.id)}
+                        className="p-1.5 rounded border border-blue-300 text-blue-600 hover:bg-blue-50 cursor-pointer"
+                        title="View"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <TablePagination
+          showingFrom={showingFrom}
+          showingTo={showingTo}
+          totalEntries={totalEntries}
+          safePage={safePage}
+          totalPages={totalPages}
+          onPage={setCurrentPage}
+        />
+      </div>
+
+      {/* View Detail Modal */}
+      {viewId !== null && detailRes?.data && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-lg bg-white dark:bg-gray-800 rounded-xl shadow-2xl border border-[#e6e8ee] dark:border-gray-700 overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#e6e8ee] dark:border-gray-700 flex justify-between items-center">
+              <h3 className="font-bold text-sm">Credit Note {detailRes.data.note.note_no}</h3>
+              <button onClick={() => setViewId(null)} className="cursor-pointer"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="p-5 space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <div><span className="text-gray-500">Customer:</span> <strong>{detailRes.data.note.customer_name || '-'}</strong></div>
+                <div className="text-right"><span className="text-gray-500">Amount:</span> <strong>{rsMoney(detailRes.data.note.amount)}</strong></div>
+                <div><span className="text-gray-500">Date:</span> {formatDateShort(detailRes.data.note.note_date)}</div>
+                <div className="text-right"><span className="text-gray-500">Status:</span> <strong className="capitalize">{detailRes.data.note.status}</strong></div>
+                <div className="col-span-2"><span className="text-gray-500">Reason:</span> {detailRes.data.note.reason || '-'}</div>
+              </div>
+              {canCreate && (
+                <div className="flex justify-end gap-2 pt-2 border-t border-[#e6e8ee] dark:border-gray-700">
+                  {detailRes.data.note.status === 'draft' && (
+                    <button
+                      type="button"
+                      onClick={() => statusMut.mutate({ id: detailRes.data.note.id, nextStatus: 'issued' })}
+                      className="px-3 py-1.5 rounded bg-[#198754] text-white font-semibold cursor-pointer"
+                    >
+                      Issue Credit Note
+                    </button>
+                  )}
+                  {detailRes.data.note.status !== 'cancelled' && (
+                    <button
+                      type="button"
+                      onClick={() => statusMut.mutate({ id: detailRes.data.note.id, nextStatus: 'cancelled' })}
+                      className="px-3 py-1.5 rounded border border-red-300 text-red-600 font-semibold cursor-pointer"
+                    >
+                      Cancel Note
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

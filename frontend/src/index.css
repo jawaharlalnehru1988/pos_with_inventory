@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-brand: #8a4b18;
+  --color-brand-dark: #693813;
+  --color-accent: #c47a2c;
+  --color-sidebar-top: #4b260d;
+  --color-sidebar-bottom: #351b0b;
+  --color-surface-light: #ffffff;
+  --color-bg-light: #f4f6f9;
+  --color-border-light: #e6e8ee;
+}
+
+:root {
+  --dfp-brand: #8a4b18;
+  --dfp-brand-dark: #693813;
+  --dfp-accent: #c47a2c;
+  --dfp-bg: #f4f6f9;
+  --dfp-surface: #ffffff;
+  --dfp-border: #e6e8ee;
+  --dfp-text: #1f2937;
+  --dfp-muted: #6b7280;
+}
+
+html.dark {
+  --dfp-bg: #111827;
+  --dfp-surface: #1f2937;
+  --dfp-border: #374151;
+  --dfp-text: #e5e7eb;
+  --dfp-muted: #9ca3af;
+}
+
+body {
+  margin: 0;
+  background-color: var(--dfp-bg);
+  color: var(--dfp-text);
+  font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.sidebar-gradient {
+  background: linear-gradient(180deg, #4b260d 0%, #351b0b 100%);
+}
+
+.brand-mark-gradient {
+  background: linear-gradient(135deg, #f6d365, #c47a2c);
+}

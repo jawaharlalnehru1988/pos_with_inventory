@@ -1,0 +1,52 @@
+# =============================================================================
+# Production .gitignore — Full-Stack POS with Inventory (React + PHP)
+# =============================================================================
+
+# --- Dependencies (install via npm ci / composer install --no-dev) ---
+node_modules/
+frontend/node_modules/
+vendor/
+dryfruits-pos-branch-testing/vendor/
+
+# --- Environment & Secrets ---
+.env
+.env.*
+!.env.example
+dryfruits-pos-branch-testing/.env
+dryfruits-pos-branch-testing/.env.*
+!dryfruits-pos-branch-testing/.env.example
+
+# --- Build caches & TypeScript incremental info ---
+*.tsbuildinfo
+frontend/.vite/
+frontend/dist/
+.cache/
+.eslintcache
+
+# --- Runtime storage, backups, logs & user uploads ---
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+dryfruits-pos-branch-testing/storage/logs/*
+dryfruits-pos-branch-testing/storage/backups/*
+dryfruits-pos-branch-testing/storage/purchase_bills/*
+dryfruits-pos-branch-testing/storage/cache/*
+dryfruits-pos-branch-testing/storage/sessions/*
+dryfruits-pos-branch-testing/public/assets/uploads/*
+!dryfruits-pos-branch-testing/storage/**/.gitkeep
+
+# --- Test outputs & coverage ---
+coverage/
+frontend/coverage/
+.phpunit.result.cache
+
+# --- OS & IDE clutter ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
