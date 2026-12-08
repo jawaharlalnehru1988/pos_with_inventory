@@ -189,8 +189,12 @@ describe('React UI Pages & Top Navbar', () => {
     renderWithProviders(<PosPage />, ['/pos']);
     await waitFor(() => expect(screen.getByText('# INV/2026/00099')).toBeInTheDocument());
 
-    // Select Almonds from the product dropdown in the pre-populated row
-    fireEvent.change(screen.getByLabelText('Select product'), { target: { value: '1' } });
+    // Open the searchable product combobox on click and select Almonds
+    const itemInput = screen.getByPlaceholderText('Search or scan item');
+    fireEvent.click(itemInput);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    fireEvent.change(itemInput, { target: { value: 'Alm' } });
+    fireEvent.mouseDown(screen.getByRole('option', { name: /Almonds/i }));
     expect(screen.getByText('Invoice total')).toBeInTheDocument();
 
     // Enter 1000 via the 3x4 Cash Settlement keypad -> Balance (return) should be 200.00

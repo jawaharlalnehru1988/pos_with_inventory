@@ -34,10 +34,17 @@ final class StockApiController extends ApiController
              ORDER BY p.stock_qty, p.name'
         )->fetchAll();
 
+        $summaryRows = array_map(static function (array $row): array {
+            if (isset($row['packed_packages']) && is_array($row['packed_packages'])) {
+                $row['packed_packages'] = array_values($row['packed_packages']);
+            }
+            return $row;
+        }, Stock::summary($pdo));
+
         $this->jsonResponse([
             'ok' => true,
             'data' => [
-                'summary' => Stock::summary($pdo),
+                'summary' => $summaryRows,
                 'batches' => Stock::batches($pdo),
                 'expiring' => Stock::expiring($pdo, $days),
                 'low_stock' => $lowStockRows,

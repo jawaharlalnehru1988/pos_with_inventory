@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Database, Download, RotateCcw } from 'lucide-react';
-import { api } from '@/lib/api';
+import { Database, Download, RotateCcw, Upload } from 'lucide-react';
+import { api, getCsrfToken } from '@/lib/api';
 import {
   SortDir,
   SortTh,
@@ -46,6 +46,9 @@ function fmtBytes(n: number): string {
 export function BackupRestorePage() {
   const qc = useQueryClient();
   const [notes, setNotes] = useState('');
+  const [uploadNotes, setUploadNotes] = useState('');
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -77,13 +80,58 @@ export function BackupRestorePage() {
   const restoreMut = useMutation({
     mutationFn: (id: number) => api.post<{ ok: boolean; message: string }>(`/api/v1/backup/${id}/restore`, { confirm: 'yes' }),
     onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: ['system', 'backups'] });
+      void qc.invalidateQueries();
       setError('');
       setMessage(res.message);
     },
     onError: (err: Error) => {
       setMessage('');
       setError(err.message || 'Restore failed.');
+    },
+  });
+
+  const uploadMut = useMutation({
+    mutationFn: async (restoreNow: boolean) => {
+      if (!uploadFile) {
+        throw new Error('Please choose a .sql backup file first.');
+      }
+      const fd = new FormData();
+      fd.append('backup_file', uploadFile);
+      if (uploadNotes.trim()) {
+        fd.append('notes', uploadNotes.trim());
+      }
+      if (restoreNow) {
+        fd.append('restore_now', '1');
+        fd.append('confirm', 'yes');
+      }
+      const token = getCsrfToken();
+      const res = await fetch('/api/v1/backup/upload', {
+        method: 'POST',
+        credentials: 'include',
+        headers: token ? { 'X-CSRF-Token': token, Accept: 'application/json' } : { Accept: 'application/json' },
+        body: fd,
+      });
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string; restored?: boolean };
+      if (!res.ok || json.ok === false) {
+        throw new Error(json.message || 'Backup upload/restore failed.');
+      }
+      return json;
+    },
+    onSuccess: (res) => {
+      if (res.restored) {
+        void qc.invalidateQueries();
+      } else {
+        void qc.invalidateQueries({ queryKey: ['system', 'backups'] });
+      }
+      setUploadFile(null);
+      setUploadNotes('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      setError('');
+      setMessage(res.message || 'Backup restored successfully.');
+    },
+    onError: (err: Error) => {
+      setMessage('');
+      setError(err.message || 'Backup upload/restore failed.');
     },
   });
 
@@ -165,6 +213,55 @@ export function BackupRestorePage() {
         </form>
       )}
 
+      {d?.can_restore && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!uploadFile) return;
+            if (
+              window.confirm(
+                `Upload and restore database from "${uploadFile.name}"? This will replace all current database data with the contents of this SQL file.`
+              )
+            ) {
+              uploadMut.mutate(true);
+            }
+          }}
+          className="bg-white dark:bg-gray-800 rounded-xl border border-[#e6e8ee] dark:border-gray-700 p-4 shadow-xs flex flex-wrap gap-3 items-end"
+        >
+          <div className="min-w-[240px]">
+            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
+              Restore from SQL Backup File (.sql)
+            </label>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".sql"
+              onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
+              className="block w-full text-xs text-gray-700 dark:text-gray-200 file:mr-2 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-amber-50 file:text-[#8a4b18] hover:file:bg-amber-100"
+            />
+          </div>
+          <div className="flex-1 min-w-[180px]">
+            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
+              Restore Notes (optional)
+            </label>
+            <input
+              value={uploadNotes}
+              onChange={(e) => setUploadNotes(e.target.value)}
+              placeholder="e.g. Restored from shop SQL backup"
+              className="w-full px-3 py-1.5 rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={uploadMut.isPending || !uploadFile}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#8a4b18] hover:bg-[#693813] text-white text-sm font-medium disabled:opacity-50 cursor-pointer"
+          >
+            <Upload className="w-4 h-4" />
+            {uploadMut.isPending ? 'Restoring Database...' : 'Upload & Restore Database'}
+          </button>
+        </form>
+      )}
+
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-[#e6e8ee] dark:border-gray-700 shadow-xs overflow-hidden">
         <TableToolbar
           pageSize={perPage}
@@ -225,7 +322,7 @@ export function BackupRestorePage() {
                             <Download className="w-3.5 h-3.5" /> Download
                           </a>
                         )}
-                        {d?.can_restore && r.status === 'completed' && (
+                        {d?.can_restore && r.status !== 'failed' && (
                           <button
                             type="button"
                             disabled={restoreMut.isPending}
@@ -234,9 +331,9 @@ export function BackupRestorePage() {
                                 restoreMut.mutate(r.id);
                               }
                             }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-500 text-amber-700 hover:bg-amber-50 text-xs font-medium cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-500 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-900/30 text-xs font-medium cursor-pointer disabled:opacity-50"
                           >
-                            <RotateCcw className="w-3.5 h-3.5" /> Restore
+                            <RotateCcw className="w-3.5 h-3.5" /> {restoreMut.isPending ? 'Restoring...' : 'Restore'}
                           </button>
                         )}
                       </div>

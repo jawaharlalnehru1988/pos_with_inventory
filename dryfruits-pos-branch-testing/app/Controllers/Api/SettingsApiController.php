@@ -977,6 +977,63 @@ final class SettingsApiController extends ApiController
         }
     }
 
+    public function uploadBackup(Request $request): void
+    {
+        $this->verifyApiCsrf();
+        $pdo = $this->db();
+        $this->requireApiPermission($pdo, 'backup.restore');
+
+        $restoreNow = (string) ($_POST['restore_now'] ?? '0') === '1';
+        if ($restoreNow && (string) ($_POST['confirm'] ?? '') !== 'yes') {
+            $this->jsonResponse(['ok' => false, 'message' => 'Restore was not confirmed.'], 422);
+        }
+
+        try {
+            $meta = BackupService::importUpload(
+                $_FILES['backup_file'] ?? null,
+                Auth::id(),
+                mb_substr(trim((string) ($_POST['notes'] ?? '')), 0, 255),
+                trim((string) ($_POST['expected_checksum'] ?? ''))
+            );
+
+            if ($restoreNow) {
+                $path = BackupService::absolutePath((string) $meta['file_path']);
+                if ($path === null) {
+                    throw new \RuntimeException('Uploaded backup file could not be located on disk.');
+                }
+                BackupService::restore($pdo, $path, (string) $meta['checksum']);
+                $meta['status'] = 'restored';
+                try {
+                    $id = Backup::record($pdo, $meta);
+                } catch (Throwable) {
+                    $id = 0;
+                }
+                try {
+                    AuditLog::log($pdo, Auth::id(), 'restore', 'backup', (string) $id, 'Database restored from uploaded SQL file: ' . $meta['filename']);
+                } catch (Throwable) {
+                    // Ignore if restored users table does not contain current session user id.
+                }
+                $this->jsonResponse([
+                    'ok' => true,
+                    'id' => $id,
+                    'restored' => true,
+                    'message' => 'Database restored successfully from ' . $meta['filename'] . '.',
+                ]);
+            }
+
+            $id = Backup::record($pdo, $meta);
+            AuditLog::log($pdo, Auth::id(), 'create', 'backup', (string) $id, 'Backup uploaded for restore (React): ' . $meta['filename']);
+            $this->jsonResponse([
+                'ok' => true,
+                'id' => $id,
+                'restored' => false,
+                'message' => 'Backup uploaded successfully. Click Restore on its row to restore the database.',
+            ]);
+        } catch (Throwable $e) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Backup restore failed: ' . $e->getMessage()], 422);
+        }
+    }
+
     public function restoreBackup(Request $request, array $params): void
     {
         $this->verifyApiCsrf();

@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   Boxes,
   Calculator,
+  ChevronDown,
   Coins,
   FileText,
   Info,
@@ -14,7 +16,7 @@ import {
   Store,
   X,
 } from 'lucide-react';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, getCsrfToken } from '@/lib/api';
 
 interface SupplierOption {
   id: number;
@@ -121,6 +123,243 @@ const emptyRow = (defaultUnitId = '1'): PurchaseRow => ({
   expiry_date: '',
 });
 
+interface PurchaseItemComboboxProps {
+  row: PurchaseRow;
+  products: ProductOption[];
+  isCreating: boolean;
+  onNameChange: (val: string) => void;
+  onSelectProduct: (product: ProductOption) => void;
+  onQuickCreate: () => void;
+}
+
+function PurchaseItemCombobox({
+  row,
+  products,
+  isCreating,
+  onNameChange,
+  onSelectProduct,
+  onQuickCreate,
+}: PurchaseItemComboboxProps) {
+  const [open, setOpen] = useState(false);
+  const [highlightedIdx, setHighlightedIdx] = useState(0);
+  const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
+  const inputRef = useRef<HTMLInputElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const selectedProduct = row.product_id
+    ? products.find((p) => String(p.id) === row.product_id)
+    : undefined;
+  const rawQuery = row.name.trim().toLowerCase();
+  const filterQuery =
+    selectedProduct && row.name.trim() === selectedProduct.name.trim() ? '' : rawQuery;
+
+  const filteredProducts = useMemo(() => {
+    if (!filterQuery) return products;
+    return products.filter(
+      (p) =>
+        p.name.toLowerCase().includes(filterQuery) ||
+        (p.sku ?? '').toLowerCase().includes(filterQuery) ||
+        (p.barcode ?? '').toLowerCase().includes(filterQuery)
+    );
+  }, [products, filterQuery]);
+
+  const exactNameMatch = rawQuery
+    ? products.some((p) => p.name.trim().toLowerCase() === rawQuery)
+    : false;
+  const showQuickCreate = rawQuery.length > 0 && !exactNameMatch && !row.product_id;
+
+  const updatePosition = () => {
+    const el = inputRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUpward = spaceBelow < 220 && rect.top > 240;
+    setDropdownStyle({
+      position: 'fixed',
+      left: rect.left,
+      width: Math.max(rect.width, 280),
+      ...(openUpward
+        ? { bottom: window.innerHeight - rect.top + 4 }
+        : { top: rect.bottom + 4 }),
+      zIndex: 9999,
+    });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    updatePosition();
+    const handleReposition = () => updatePosition();
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!listRef.current || !listRef.current.contains(target))
+      ) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => {
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+      document.removeEventListener('mousedown', handleOutsideClick);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    setHighlightedIdx(0);
+  }, [filterQuery, open]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!open) setOpen(true);
+      else if (filteredProducts.length > 0) {
+        setHighlightedIdx((prev) => (prev + 1) % filteredProducts.length);
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (open && filteredProducts.length > 0) {
+        setHighlightedIdx((prev) => (prev - 1 + filteredProducts.length) % filteredProducts.length);
+      }
+    } else if (e.key === 'Enter' && open) {
+      e.preventDefault();
+      if (filteredProducts.length > 0) {
+        onSelectProduct(filteredProducts[highlightedIdx] ?? filteredProducts[0]);
+        setOpen(false);
+      } else if (showQuickCreate) {
+        setOpen(false);
+        onQuickCreate();
+      }
+    } else if (e.key === 'Escape') {
+      setOpen(false);
+    }
+  };
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div className="relative">
+        <input
+          ref={inputRef}
+          type="text"
+          required
+          role="combobox"
+          aria-expanded={open}
+          aria-autocomplete="list"
+          placeholder="Search existing or type new item"
+          autoComplete="off"
+          value={row.name}
+          onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
+          onChange={(e) => {
+            onNameChange(e.target.value);
+            setOpen(true);
+          }}
+          onKeyDown={handleKeyDown}
+          className="w-full h-8 pl-2.5 pr-7 rounded border border-[#d1d5db] dark:border-gray-600 bg-white dark:bg-gray-700 focus:outline-none focus:ring-1 focus:ring-[#8a4b18] focus:border-[#8a4b18]"
+        />
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="Toggle item list"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            if (open) {
+              setOpen(false);
+            } else {
+              inputRef.current?.focus();
+              setOpen(true);
+            }
+          }}
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer"
+        >
+          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+
+      {showQuickCreate && (
+        <div className="mt-1 flex items-center justify-between gap-1 text-[11px] text-[#8a4b18] dark:text-amber-300">
+          <span>New product — auto-created on save</span>
+          <button
+            type="button"
+            disabled={isCreating}
+            onClick={() => {
+              setOpen(false);
+              onQuickCreate();
+            }}
+            className="underline font-semibold hover:text-[#693813] cursor-pointer disabled:opacity-50"
+          >
+            {isCreating ? 'Adding...' : '+ Add now'}
+          </button>
+        </div>
+      )}
+
+      {open &&
+        createPortal(
+          <div
+            ref={listRef}
+            role="listbox"
+            style={dropdownStyle}
+            className="max-h-60 overflow-y-auto bg-white dark:bg-gray-800 border border-[#d1d5db] dark:border-gray-600 rounded-md shadow-lg text-xs"
+          >
+            {filteredProducts.length === 0 && !showQuickCreate ? (
+              <div className="px-3 py-2 text-gray-500 dark:text-gray-400">
+                No existing products yet. Type a name to create a new product.
+              </div>
+            ) : (
+              filteredProducts.map((p, i) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="option"
+                  aria-selected={String(p.id) === row.product_id}
+                  onMouseEnter={() => setHighlightedIdx(i)}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    onSelectProduct(p);
+                    setOpen(false);
+                  }}
+                  className={`w-full text-left px-2.5 py-2 flex items-center justify-between gap-2 cursor-pointer border-b border-gray-100 dark:border-gray-700/60 last:border-b-0 ${
+                    i === highlightedIdx
+                      ? 'bg-[#fef3e7] dark:bg-gray-700 text-[#693813] dark:text-amber-200'
+                      : 'hover:bg-amber-50 dark:hover:bg-gray-700/50'
+                  }`}
+                >
+                  <span className="truncate font-medium">
+                    {p.name}
+                    {p.sku ? <span className="text-gray-400"> ({p.sku})</span> : null}
+                  </span>
+                  <span className="text-[11px] text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                    Rs {Number(p.purchase_price || 0).toFixed(2)}
+                  </span>
+                </button>
+              ))
+            )}
+            {showQuickCreate && (
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setOpen(false);
+                  onQuickCreate();
+                }}
+                className="w-full text-left px-2.5 py-2 bg-amber-50/80 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-[#8a4b18] dark:text-amber-300 font-semibold flex items-center gap-1.5 border-t border-[#e6e8ee] dark:border-gray-700 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Add &ldquo;{row.name.trim()}&rdquo; as new product</span>
+              </button>
+            )}
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+}
+
 export function PurchaseCreatePage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -133,12 +372,12 @@ export function PurchaseCreatePage() {
   const [placeOfSupply, setPlaceOfSupply] = useState('');
   const [status, setStatus] = useState<'received' | 'draft'>('received');
   const [rows, setRows] = useState<PurchaseRow[]>([emptyRow()]);
-  const [activeSearchKey, setActiveSearchKey] = useState<string | null>(null);
   const [billDiscount, setBillDiscount] = useState('0');
   const [freight, setFreight] = useState('0');
   const [additionalCharges, setAdditionalCharges] = useState('0');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
+  const [creatingRowKey, setCreatingRowKey] = useState<string | null>(null);
 
   const { data: initRes, isLoading } = useQuery({
     queryKey: ['purchases', 'init'],
@@ -221,9 +460,77 @@ export function PurchaseCreatePage() {
     return { subtotal, taxTotal, extra: fr + ch, roundOff, total };
   }, [rows, billDiscount, freight, additionalCharges, isGstActive, roundOffEnabled]);
 
+  const createNewProductFromRow = async (row: PurchaseRow): Promise<ProductOption> => {
+    const cleanName = row.name.trim();
+    const gstPct = isGstActive ? num(row.gst_percent) : 0;
+    const rawPrice = num(row.unit_price);
+    const inclusivePurchasePrice =
+      isGstActive && row.price_inclusive === '0' && gstPct > 0
+        ? round2(rawPrice * (1 + gstPct / 100))
+        : round2(rawPrice);
+
+    const res = await api.post<{ ok: boolean; message: string; data: ProductOption }>('/api/v1/products', {
+      name: cleanName,
+      base_unit_id: Number(row.unit_id || defaultUnitId),
+      purchase_price: inclusivePurchasePrice,
+      gst_percent: gstPct,
+      barcode_mode: 'auto',
+      status: 1,
+    });
+    return res.data;
+  };
+
+  const handleQuickCreateInRow = async (row: PurchaseRow) => {
+    const cleanName = row.name.trim();
+    if (!cleanName || creatingRowKey) return;
+    setError('');
+    setCreatingRowKey(row.key);
+    try {
+      const created = await createNewProductFromRow(row);
+      updateRow(row.key, (r) => ({
+        ...r,
+        product_id: String(created.id),
+        name: created.name,
+      }));
+      void qc.invalidateQueries({ queryKey: ['purchases', 'init'] });
+      void qc.invalidateQueries({ queryKey: ['products'] });
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : `Could not create item "${cleanName}".`);
+    } finally {
+      setCreatingRowKey(null);
+    }
+  };
+
   const saveMut = useMutation({
-    mutationFn: () =>
-      api.post<{ ok: boolean; message: string }>('/api/v1/purchases', {
+    mutationFn: async () => {
+      const resolvedRows: Array<PurchaseRow & { resolved_product_id: number }> = [];
+      const createdByName = new Map<string, number>();
+
+      for (const row of rows) {
+        const cleanName = row.name.trim();
+        let pid = Number(row.product_id || 0);
+
+        if (pid < 1 && cleanName !== '') {
+          const lower = cleanName.toLowerCase();
+          const existing = products.find((p) => p.name.trim().toLowerCase() === lower);
+          if (existing) {
+            pid = Number(existing.id);
+          } else if (createdByName.has(lower)) {
+            pid = createdByName.get(lower)!;
+          } else {
+            const created = await createNewProductFromRow(row);
+            pid = Number(created.id);
+            createdByName.set(lower, pid);
+            updateRow(row.key, (r) => ({ ...r, product_id: String(pid), name: created.name }));
+          }
+        }
+
+        if (pid > 0) {
+          resolvedRows.push({ ...row, resolved_product_id: pid });
+        }
+      }
+
+      return api.post<{ ok: boolean; message: string }>('/api/v1/purchases', {
         supplier_id: Number(supplierId || 0),
         supplier_bill_no: supplierBillNo,
         purchase_date: purchaseDate,
@@ -234,24 +541,24 @@ export function PurchaseCreatePage() {
         freight: num(freight),
         additional_charges: num(additionalCharges),
         notes,
-        items: rows
-          .filter((r) => Number(r.product_id) > 0)
-          .map((r) => ({
-            product_id: Number(r.product_id),
-            unit_id: Number(r.unit_id || defaultUnitId),
-            quantity: num(r.quantity),
-            unit_price: num(r.unit_price),
-            discount_percent: num(r.discount_percent),
-            gst_percent: isGstActive ? num(r.gst_percent) : 0,
-            price_inclusive: isGstActive && r.price_inclusive === '1' ? 1 : 0,
-            batch_no: r.batch_no,
-            expiry_date: r.expiry_date,
-          })),
-      }),
+        items: resolvedRows.map((r) => ({
+          product_id: r.resolved_product_id,
+          unit_id: Number(r.unit_id || defaultUnitId),
+          quantity: num(r.quantity),
+          unit_price: num(r.unit_price),
+          discount_percent: num(r.discount_percent),
+          gst_percent: isGstActive ? num(r.gst_percent) : 0,
+          price_inclusive: isGstActive && r.price_inclusive === '1' ? 1 : 0,
+          batch_no: r.batch_no,
+          expiry_date: r.expiry_date,
+        })),
+      });
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['purchases'] });
       void qc.invalidateQueries({ queryKey: ['stock'] });
       void qc.invalidateQueries({ queryKey: ['products'] });
+      void qc.invalidateQueries({ queryKey: ['pos'] });
       navigate('/purchases');
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : 'Purchase could not be saved.'),
@@ -289,12 +596,15 @@ export function PurchaseCreatePage() {
     fileClone.name = 'bill_file';
     fileClone.files = dt.files;
     form.appendChild(fileClone);
-    const csrfMeta = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]');
-    if (csrfMeta?.content) {
+    const csrfToken =
+      getCsrfToken() ||
+      document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ||
+      '';
+    if (csrfToken) {
       const csrf = document.createElement('input');
       csrf.type = 'hidden';
       csrf.name = '_token';
-      csrf.value = csrfMeta.content;
+      csrf.value = csrfToken;
       form.appendChild(csrf);
     }
     document.body.appendChild(form);
@@ -493,85 +803,45 @@ export function PurchaseCreatePage() {
                 <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                   {rows.map((row) => {
                     const calc = calcRow(row);
-                    const q = row.name.trim().toLowerCase();
-                    const suggestions =
-                      activeSearchKey === row.key
-                        ? products
-                            .filter(
-                              (p) =>
-                                !q ||
-                                p.name.toLowerCase().includes(q) ||
-                                (p.sku ?? '').toLowerCase().includes(q) ||
-                                (p.barcode ?? '').toLowerCase().includes(q)
-                            )
-                            .slice(0, 8)
-                        : [];
 
                     return (
                       <tr key={row.key} className="align-top">
                         <td className="px-2.5 py-2">
-                          <div className="relative">
-                            <input
-                              type="text"
-                              required
-                              placeholder="Search or type item name"
-                              autoComplete="off"
-                              value={row.name}
-                              onFocus={() => setActiveSearchKey(row.key)}
-                              onBlur={() => setTimeout(() => setActiveSearchKey(null), 160)}
-                              onChange={(e) =>
-                                updateRow(row.key, (r) => ({
-                                  ...r,
-                                  name: e.target.value,
-                                  product_id: '',
-                                }))
-                              }
-                              className="w-full h-8 px-2.5 rounded border border-[#d1d5db] dark:border-gray-600 bg-white dark:bg-gray-700"
-                            />
-                            {suggestions.length > 0 && (
-                              <div className="absolute left-0 right-0 top-full mt-0.5 z-30 bg-white dark:bg-gray-800 border border-[#d1d5db] dark:border-gray-600 rounded-md shadow-lg max-h-48 overflow-y-auto">
-                                {suggestions.map((p) => (
-                                  <button
-                                    key={p.id}
-                                    type="button"
-                                    onMouseDown={(e) => {
-                                      e.preventDefault();
-                                      const baseU =
-                                        p.units?.find((u) => Number(u.is_base) === 1) ?? p.units?.[0];
-                                      const price = Number(baseU?.purchase_price ?? p.purchase_price ?? 0);
-                                      const gst = Number(p.gst_percent ?? 0);
-                                      const gstStr = ['0', '5', '12', '18', '28'].includes(String(gst))
-                                        ? String(gst)
-                                        : '0';
-                                      updateRow(row.key, (r) => ({
-                                        ...r,
-                                        product_id: String(p.id),
-                                        name: p.name,
-                                        unit_id: String(baseU?.unit_id ?? p.base_unit_id ?? defaultUnitId),
-                                        unit_price: price.toFixed(2),
-                                        base_price: netFromDisplay(
-                                          price,
-                                          isGstActive ? num(gstStr) : 0,
-                                          isGstActive && r.price_inclusive === '1'
-                                        ),
-                                        gst_percent: gstStr,
-                                      }));
-                                      setActiveSearchKey(null);
-                                    }}
-                                    className="w-full text-left px-2.5 py-1.5 hover:bg-amber-50 dark:hover:bg-gray-700 flex items-center justify-between gap-2 cursor-pointer"
-                                  >
-                                    <span className="truncate font-medium">
-                                      {p.name}
-                                      {p.sku ? <span className="text-gray-400"> ({p.sku})</span> : null}
-                                    </span>
-                                    <span className="text-[11px] text-gray-500 whitespace-nowrap">
-                                      Rs {Number(p.purchase_price || 0).toFixed(2)}
-                                    </span>
-                                  </button>
-                                ))}
-                              </div>
-                            )}
-                          </div>
+                          <PurchaseItemCombobox
+                            row={row}
+                            products={products}
+                            isCreating={creatingRowKey === row.key}
+                            onNameChange={(val) =>
+                              updateRow(row.key, (r) => ({
+                                ...r,
+                                name: val,
+                                product_id: '',
+                              }))
+                            }
+                            onSelectProduct={(p) => {
+                              const baseU =
+                                p.units?.find((u) => Number(u.is_base) === 1) ?? p.units?.[0];
+                              const price = Number(baseU?.purchase_price ?? p.purchase_price ?? 0);
+                              const gst = Number(p.gst_percent ?? 0);
+                              const gstStr = ['0', '5', '12', '18', '28'].includes(String(gst))
+                                ? String(gst)
+                                : '0';
+                              updateRow(row.key, (r) => ({
+                                ...r,
+                                product_id: String(p.id),
+                                name: p.name,
+                                unit_id: String(baseU?.unit_id ?? p.base_unit_id ?? defaultUnitId),
+                                unit_price: price.toFixed(2),
+                                base_price: netFromDisplay(
+                                  price,
+                                  isGstActive ? num(gstStr) : 0,
+                                  isGstActive && r.price_inclusive === '1'
+                                ),
+                                gst_percent: gstStr,
+                              }));
+                            }}
+                            onQuickCreate={() => void handleQuickCreateInRow(row)}
+                          />
                           {/* Subfields: Batch no. & Best before */}
                           <div className="grid grid-cols-2 gap-1.5 mt-1.5">
                             <input

@@ -219,6 +219,7 @@ return [
         '/api/v1/settings/payment-methods/{id}' => 'Api\\SettingsApiController@savePaymentMethod',
         '/api/v1/whatsapp/settings' => 'Api\\SettingsApiController@saveWhatsappSettings',
         '/api/v1/backup/create' => 'Api\\SettingsApiController@createBackup',
+        '/api/v1/backup/upload' => 'Api\\SettingsApiController@uploadBackup',
         '/api/v1/backup/{id}/restore' => 'Api\\SettingsApiController@restoreBackup',
     ],
 ];

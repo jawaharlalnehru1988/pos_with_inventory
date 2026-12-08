@@ -28,7 +28,7 @@ final class ProductApiController extends ApiController
             'ok' => true,
             'data' => [
                 'products' => Product::all($pdo),
-                'categories' => Category::activeOptions($pdo),
+                'categories' => $pdo->query('SELECT id, name, label_discount_percent FROM categories WHERE status = 1 ORDER BY name')->fetchAll(),
                 'brands' => $pdo->query('SELECT id, name FROM brands WHERE status = 1 ORDER BY name')->fetchAll(),
                 'units' => $pdo->query('SELECT id, name, symbol, conversion_to_base FROM units WHERE status = 1 ORDER BY name')->fetchAll(),
                 'retail_hike_percent' => ProductPricingService::hikePercent($pdo),

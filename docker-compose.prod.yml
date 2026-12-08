@@ -1,0 +1,40 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dryfruits-pos-app
+    ports:
+      - "127.0.0.1:8088:80"
+    volumes:
+      - ./dryfruits-pos-branch-testing:/var/www/html
+      - ./php-uploads.ini:/usr/local/etc/php/conf.d/99-uploads.ini:ro
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: dryfruits_pos
+      DB_USER: root
+      DB_PASS: ${DB_PASS}
+      APP_KEY: ${APP_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: mysql:8.0
+    container_name: dryfruits-pos-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASS}
+      MYSQL_DATABASE: dryfruits_pos
+    volumes:
+      - dryfruits_pos_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  dryfruits_pos_mysql_data:

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Eraser, Info, Plus, Printer, Settings, Sparkles, X } from 'lucide-react';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, getCsrfToken } from '@/lib/api';
 import {
   compareValues,
   SortDir,
@@ -199,12 +199,15 @@ export function BarcodesPage() {
     form.action = `${LEGACY_ORIGIN}/barcodes/print`;
     form.target = '_blank';
 
-    const csrfMeta = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]');
-    if (csrfMeta?.content) {
+    const csrfToken =
+      getCsrfToken() ||
+      document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ||
+      '';
+    if (csrfToken) {
       const csrf = document.createElement('input');
       csrf.type = 'hidden';
       csrf.name = '_token';
-      csrf.value = csrfMeta.content;
+      csrf.value = csrfToken;
       form.appendChild(csrf);
     }
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -105,6 +106,237 @@ function localDateTimeNow(): string {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
+interface ProductComboboxProps {
+  value: string;
+  selectedProductId: number;
+  selectedProductName: string;
+  products: ProductOption[];
+  saleType: 'retail' | 'wholesale';
+  onSearchChange: (val: string) => void;
+  onSelect: (productId: number) => void;
+}
+
+function ProductCombobox({
+  value,
+  selectedProductId,
+  selectedProductName,
+  products,
+  saleType,
+  onSearchChange,
+  onSelect,
+}: ProductComboboxProps) {
+  const [open, setOpen] = useState(false);
+  const [highlightedIdx, setHighlightedIdx] = useState(0);
+  const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
+  const inputRef = useRef<HTMLInputElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const query =
+    selectedProductId > 0 && value === selectedProductName
+      ? ''
+      : value.trim().toLowerCase();
+
+  const filteredProducts = useMemo(() => {
+    if (!query) return products;
+    return products.filter(
+      (p) =>
+        p.name.toLowerCase().includes(query) ||
+        (p.sku ?? '').toLowerCase().includes(query) ||
+        (p.barcode ?? '').toLowerCase().includes(query)
+    );
+  }, [products, query]);
+
+  const updatePosition = () => {
+    const el = inputRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUpward = spaceBelow < 220 && rect.top > 240;
+    setDropdownStyle({
+      position: 'fixed',
+      left: rect.left,
+      width: Math.max(rect.width, 280),
+      ...(openUpward
+        ? { bottom: window.innerHeight - rect.top + 4 }
+        : { top: rect.bottom + 4 }),
+      zIndex: 9999,
+    });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    updatePosition();
+    const handleReposition = () => updatePosition();
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!listRef.current || !listRef.current.contains(target))
+      ) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => {
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+      document.removeEventListener('mousedown', handleOutsideClick);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    setHighlightedIdx(0);
+  }, [query, open]);
+
+  const pickProduct = (productId: number) => {
+    onSelect(productId);
+    setOpen(false);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!open) {
+        setOpen(true);
+      } else if (filteredProducts.length > 0) {
+        setHighlightedIdx((prev) => (prev + 1) % filteredProducts.length);
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (open && filteredProducts.length > 0) {
+        setHighlightedIdx((prev) => (prev - 1 + filteredProducts.length) % filteredProducts.length);
+      }
+    } else if (e.key === 'Enter') {
+      if (!open && !query) return;
+      e.preventDefault();
+      const trimmed = value.trim().toLowerCase();
+      const exactMatch = trimmed
+        ? products.find(
+            (p) =>
+              (p.barcode ?? '').toLowerCase() === trimmed ||
+              (p.sku ?? '').toLowerCase() === trimmed
+          )
+        : undefined;
+      const target = exactMatch ?? filteredProducts[highlightedIdx] ?? filteredProducts[0];
+      if (target) {
+        pickProduct(target.id);
+      }
+    } else if (e.key === 'Escape') {
+      setOpen(false);
+    }
+  };
+
+  return (
+    <div ref={containerRef} className="relative flex-1 min-w-0">
+      <input
+        ref={inputRef}
+        type="text"
+        role="combobox"
+        aria-label="Search or scan item"
+        aria-expanded={open}
+        aria-autocomplete="list"
+        value={value}
+        onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
+        onChange={(e) => {
+          onSearchChange(e.target.value);
+          setOpen(true);
+        }}
+        onKeyDown={handleKeyDown}
+        placeholder="Search or scan item"
+        autoComplete="off"
+        className="w-full h-8 pl-2.5 pr-7 text-xs rounded border border-[#d1d5db] dark:border-gray-600 bg-white dark:bg-gray-700 focus:outline-none focus:ring-1 focus:ring-[#8a4b18] focus:border-[#8a4b18]"
+      />
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Toggle product dropdown"
+        onMouseDown={(e) => {
+          e.preventDefault();
+          if (open) {
+            setOpen(false);
+          } else {
+            inputRef.current?.focus();
+            setOpen(true);
+          }
+        }}
+        className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer"
+      >
+        <ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open &&
+        createPortal(
+          <div
+            ref={listRef}
+            role="listbox"
+            style={dropdownStyle}
+            className="max-h-64 overflow-y-auto rounded-md border border-[#d1d5db] dark:border-gray-600 bg-white dark:bg-gray-800 shadow-lg text-xs"
+          >
+            {filteredProducts.length === 0 ? (
+              <div className="px-3 py-2.5 text-gray-500 dark:text-gray-400">
+                No matching products found
+              </div>
+            ) : (
+              filteredProducts.map((p, i) => {
+                const displayPrice =
+                  saleType === 'wholesale' && Number(p.wholesale_price) > 0
+                    ? p.wholesale_price
+                    : p.retail_price;
+                const isSelected = Number(p.id) === selectedProductId;
+                const isHighlighted = i === highlightedIdx;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onMouseEnter={() => setHighlightedIdx(i)}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      pickProduct(p.id);
+                    }}
+                    className={`w-full text-left px-3 py-2 flex items-center justify-between gap-2 cursor-pointer border-b border-gray-100 dark:border-gray-700/60 last:border-b-0 ${
+                      isHighlighted
+                        ? 'bg-[#fef3e7] dark:bg-gray-700 text-[#693813] dark:text-amber-200'
+                        : isSelected
+                          ? 'bg-gray-50 dark:bg-gray-700/50 font-semibold'
+                          : 'hover:bg-gray-50 dark:hover:bg-gray-700/40'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium truncate">{p.name}</div>
+                      {(p.sku || p.barcode) && (
+                        <div className="text-[10px] text-gray-500 dark:text-gray-400 truncate">
+                          {[p.sku ? `SKU: ${p.sku}` : '', p.barcode ? `Barcode: ${p.barcode}` : '']
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </div>
+                      )}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-semibold text-[#8a4b18] dark:text-amber-300">
+                        ₹{displayPrice}
+                      </div>
+                      <div className="text-[10px] text-gray-400">
+                        Stock: {p.stock_qty}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>,
+          document.body
+        )}
+    </div>
+  );
 }
 
 export function PosPage() {
@@ -790,24 +1022,18 @@ export function PosPage() {
                     const updateRow = (patch: Partial<CartRow>) =>
                       setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
 
-                    const filteredProds = row.search.trim()
-                      ? products.filter(
-                          (p) =>
-                            p.name.toLowerCase().includes(row.search.trim().toLowerCase()) ||
-                            (p.sku ?? '').toLowerCase().includes(row.search.trim().toLowerCase())
-                        )
-                      : products;
-
                     return (
                       <tr key={row.key} className="align-top">
-                        <td className="px-3 py-2 space-y-1">
+                        <td className="px-3 py-2">
                           <div className="flex items-center gap-1">
-                            <input
-                              type="text"
+                            <ProductCombobox
                               value={row.search}
-                              onChange={(e) => updateRow({ search: e.target.value })}
-                              placeholder="Search or scan item"
-                              className="flex-1 h-8 px-2.5 text-xs rounded border border-[#d1d5db] dark:border-gray-600 bg-white dark:bg-gray-700"
+                              selectedProductId={row.product_id}
+                              selectedProductName={row.product_name}
+                              products={products}
+                              saleType={saleType}
+                              onSearchChange={(val) => updateRow({ search: val })}
+                              onSelect={(productId) => selectProductInRow(idx, productId)}
                             />
                             <Link
                               to="/products"
@@ -817,19 +1043,6 @@ export function PosPage() {
                               <Plus className="w-3.5 h-3.5" />
                             </Link>
                           </div>
-                          <select
-                            aria-label="Select product"
-                            value={row.product_id || ''}
-                            onChange={(e) => selectProductInRow(idx, Number(e.target.value))}
-                            className="w-full h-8 px-2 text-xs rounded border border-[#d1d5db] dark:border-gray-600 bg-white dark:bg-gray-700"
-                          >
-                            <option value="">Select product</option>
-                            {filteredProds.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name} — ₹{saleType === 'wholesale' && Number(p.wholesale_price) > 0 ? p.wholesale_price : p.retail_price}
-                              </option>
-                            ))}
-                          </select>
                         </td>
 
                         <td className="px-1.5 py-2">

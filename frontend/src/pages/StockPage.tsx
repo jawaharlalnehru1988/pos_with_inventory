@@ -451,8 +451,11 @@ export function StockPage({ initialTab = 'summary' }: { initialTab?: StockTab })
           return compareValues(Number(a.bulk_qty ?? 0), Number(b.bulk_qty ?? 0), sortDir);
         case 'packed_qty':
           return compareValues(Number(a.packed_qty ?? 0), Number(b.packed_qty ?? 0), sortDir);
-        case 'packs':
-          return compareValues((a.packed_packages ?? []).length, (b.packed_packages ?? []).length, sortDir);
+        case 'packs': {
+          const aPacks = Array.isArray(a.packed_packages) ? a.packed_packages : Object.values(a.packed_packages ?? {});
+          const bPacks = Array.isArray(b.packed_packages) ? b.packed_packages : Object.values(b.packed_packages ?? {});
+          return compareValues(aPacks.length, bPacks.length, sortDir);
+        }
         case 'stock_qty':
           return compareValues(Number(a.stock_qty ?? 0), Number(b.stock_qty ?? 0), sortDir);
         case 'min_stock':
@@ -783,7 +786,9 @@ export function StockPage({ initialTab = 'summary' }: { initialTab?: StockTab })
                   ) : (
                     paginatedSummary.map((row) => {
                       const low = Number(row.stock_qty ?? 0) <= Number(row.min_stock ?? 0);
-                      const packs = row.packed_packages ?? [];
+                      const packs: PackedPackage[] = Array.isArray(row.packed_packages)
+                        ? row.packed_packages
+                        : Object.values(row.packed_packages ?? {});
                       return (
                         <tr key={row.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
                           <td className="px-4 py-2.5">
