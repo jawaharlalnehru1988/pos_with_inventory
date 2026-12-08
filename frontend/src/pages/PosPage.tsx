@@ -913,14 +913,14 @@ export function PosPage() {
               <div className="flex items-center gap-2">
                 <Link
                   to="/products"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-dashed border-[#8a4b18] bg-[#fff8ef] dark:bg-amber-950/30 text-[#693813] dark:text-[#f6d365] text-xs font-bold uppercase hover:bg-[#fff3e0]"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-dashed border-[#8a4b18] bg-[#fff8ef] dark:bg-amber-950/30 text-[#693813] dark:text-[#f6d365] text-xs font-bold uppercase hover:bg-[#fff3e0] dark:hover:bg-amber-900/50"
                 >
                   <PlusCircle className="w-3.5 h-3.5" /> NEW ITEM
                 </Link>
                 <button
                   type="button"
                   onClick={() => setRows((prev) => [...prev, blankRow()])}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-dashed border-[#8a4b18] bg-[#fff8ef] dark:bg-amber-950/30 text-[#693813] dark:text-[#f6d365] text-xs font-bold uppercase hover:bg-[#fff3e0] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-dashed border-[#8a4b18] bg-[#fff8ef] dark:bg-amber-950/30 text-[#693813] dark:text-[#f6d365] text-xs font-bold uppercase hover:bg-[#fff3e0] dark:hover:bg-amber-900/50 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> ADD ROW
                 </button>

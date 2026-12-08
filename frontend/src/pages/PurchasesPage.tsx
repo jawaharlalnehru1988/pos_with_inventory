@@ -253,13 +253,13 @@ export function PurchasesPage({ initialView: _initialView = 'list' }: { initialV
                           <Printer className="w-3.5 h-3.5" />
                         </a>
                         {perms.edit && (row.status === 'draft' || row.status === 'received') && (
-                          <a
-                            href={`${LEGACY_ORIGIN}/purchases/${row.id}/edit`}
+                          <Link
+                            to={`/purchases/${row.id}/edit`}
                             className="p-1.5 rounded border border-gray-300 text-gray-600 hover:bg-gray-100 inline-flex items-center justify-center"
                             title="Edit"
                           >
                             <PenSquare className="w-3.5 h-3.5" />
-                          </a>
+                          </Link>
                         )}
                         {canDelete &&
                           (row.status === 'draft' || row.status === 'received' || row.status === 'cancelled') && (

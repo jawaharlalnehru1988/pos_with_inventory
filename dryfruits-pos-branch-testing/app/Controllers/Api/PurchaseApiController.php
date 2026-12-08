@@ -153,6 +153,91 @@ final class PurchaseApiController extends ApiController
         }
     }
 
+    public function update(Request $request, array $params): void
+    {
+        $this->verifyApiCsrf();
+        $pdo = $this->db();
+        $this->requireApiPermission($pdo, 'purchases.edit');
+
+        $id = (int) ($params['id'] ?? 0);
+        $existing = Purchase::find($pdo, $id);
+        if (!$existing || !in_array((string) ($existing['status'] ?? ''), ['draft', 'received'], true)) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Only draft or received purchases can be edited.'], 422);
+        }
+
+        $body = $this->jsonBody();
+        $rawItems = is_array($body['items'] ?? null) ? $body['items'] : [];
+        $items = [];
+        foreach ($rawItems as $row) {
+            if (!is_array($row) || (int) ($row['product_id'] ?? 0) < 1) {
+                continue;
+            }
+            $qty = (float) ($row['quantity'] ?? 0);
+            $price = (float) ($row['unit_price'] ?? 0);
+            if ($qty <= 0 || $price < 0) {
+                $this->jsonResponse(['ok' => false, 'message' => 'Each item must have positive quantity and non-negative price.'], 422);
+            }
+            $items[] = [
+                'product_id' => (int) $row['product_id'],
+                'unit_id' => (int) ($row['unit_id'] ?? 1),
+                'quantity' => $qty,
+                'unit_price' => $price,
+                'discount_percent' => max(0.0, min(100.0, (float) ($row['discount_percent'] ?? 0))),
+                'gst_percent' => (float) ($row['gst_percent'] ?? 0),
+                'price_inclusive' => !empty($row['price_inclusive']) ? '1' : '0',
+                'batch_no' => trim((string) ($row['batch_no'] ?? '')),
+                'expiry_date' => trim((string) ($row['expiry_date'] ?? '')),
+            ];
+        }
+        if ($items === []) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Add at least one item to the purchase bill.'], 422);
+        }
+
+        $status = in_array((string) ($body['status'] ?? $existing['status']), ['draft', 'received'], true)
+            ? (string) ($body['status'] ?? $existing['status'])
+            : 'received';
+
+        $gstApplicable = (string) ($body['gst_applicable'] ?? '1') !== '0';
+        $placeOfSupply = trim((string) ($body['place_of_supply'] ?? ''));
+        $gstMode = (string) ($body['gst_mode'] ?? '');
+        if (!$gstApplicable) {
+            $gstMode = 'none';
+        } elseif ($gstMode === '') {
+            $shopState = strtoupper(trim(settings_get($pdo, 'shop_state_code', 'KA')));
+            $gstMode = ($placeOfSupply !== '' && $shopState !== '' && strtoupper($placeOfSupply) !== $shopState) ? 'inter' : 'intra';
+        }
+
+        $values = [
+            'id' => $id,
+            'purchase_no' => (string) $existing['purchase_no'],
+            'supplier_id' => (int) ($body['supplier_id'] ?? 0),
+            'supplier_bill_no' => trim((string) ($body['supplier_bill_no'] ?? '')),
+            'purchase_date' => trim((string) ($body['purchase_date'] ?? date('Y-m-d'))),
+            'status' => $status,
+            'gst_applicable' => $gstApplicable ? '1' : '0',
+            'gst_mode' => $gstMode,
+            'place_of_supply' => $placeOfSupply,
+            'bill_discount' => max(0.0, (float) ($body['bill_discount'] ?? 0)),
+            'freight' => max(0.0, (float) ($body['freight'] ?? 0)),
+            'additional_charges' => max(0.0, (float) ($body['additional_charges'] ?? 0)),
+            'notes' => trim((string) ($body['notes'] ?? '')),
+            'items' => $items,
+        ];
+
+        try {
+            Purchase::updateBill($pdo, $id, $values, Auth::id());
+            $saved = Purchase::find($pdo, $id);
+            AuditLog::log($pdo, Auth::id(), 'update', 'purchases', (string) $id, 'Purchase updated (React): ' . ($saved['purchase_no'] ?? $id));
+            $this->jsonResponse([
+                'ok' => true,
+                'message' => 'Purchase updated successfully.',
+                'data' => $saved,
+            ]);
+        } catch (Throwable $e) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Purchase could not be updated: ' . $e->getMessage()], 422);
+        }
+    }
+
     public function deletePurchase(Request $request, array $params): void
     {
         $this->verifyApiCsrf();

@@ -14,6 +14,7 @@
 }
 
 :root {
+  color-scheme: light;
   --dfp-brand: #8a4b18;
   --dfp-brand-dark: #693813;
   --dfp-accent: #c47a2c;
@@ -25,6 +26,7 @@
 }
 
 html.dark {
+  color-scheme: dark;
   --dfp-bg: #111827;
   --dfp-surface: #1f2937;
   --dfp-border: #374151;

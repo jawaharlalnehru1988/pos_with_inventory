@@ -93,20 +93,27 @@ final class Report
     {
         $params = [];
         $dateSql = self::df('DATE(s.sale_date)', $from, $to, $params);
+        $unitCostInclSql = "CASE
+                                WHEN pi.id IS NOT NULL AND pi.base_quantity > 0
+                                    THEN (pi.total / pi.base_quantity)
+                                ELSE si.cost_price * (1 + COALESCE(p.gst_percent, 0) / 100)
+                            END";
         $sql = "SELECT COALESCE(NULLIF(si.product_name, ''), 'Unknown') AS product,
                        COALESCE(si.sku, '') AS sku,
                        SUM(si.quantity) AS qty,
-                       SUM(si.taxable_value) - COALESCE(SUM(ret.return_revenue), 0) AS revenue,
-                       SUM(si.cost_price * si.base_quantity) - COALESCE(SUM(ret.return_cost), 0) AS cost
+                       SUM(si.total) - COALESCE(SUM(ret.return_revenue), 0) AS revenue,
+                       SUM(($unitCostInclSql) * si.base_quantity) - COALESCE(SUM(($unitCostInclSql) * COALESCE(ret.return_base_qty, 0)), 0) AS cost
                 FROM sale_items si
                 JOIN sales s ON s.id = si.sale_id
+                LEFT JOIN stock_batches sb ON sb.id = si.batch_id
+                LEFT JOIN purchase_items pi ON pi.id = sb.purchase_item_id
+                LEFT JOIN products p ON p.id = si.product_id
                 LEFT JOIN (
                     SELECT sri.sale_item_id,
-                           SUM(sri.total - sri.tax_amount) AS return_revenue,
-                           SUM(si2.cost_price * sri.base_quantity) AS return_cost
+                           SUM(sri.total) AS return_revenue,
+                           SUM(sri.base_quantity) AS return_base_qty
                     FROM sales_return_items sri
                     JOIN sales_returns sr ON sr.id = sri.sales_return_id
-                    JOIN sale_items si2 ON si2.id = sri.sale_item_id
                     WHERE sr.status = 'completed'
                     GROUP BY sri.sale_item_id
                 ) ret ON ret.sale_item_id = si.id
@@ -136,6 +143,71 @@ final class Report
             'rows' => $rows,
             'totals' => $totals,
             'chart' => self::rowChart($rows, 'product', 'profit', 'Profit by Product'),
+        ];
+    }
+
+    /** Bill-wise profit and loss: Sales (incl. GST) - Purchase (incl. GST). */
+    public static function billProfit(PDO $pdo, string $from = '', string $to = ''): array
+    {
+        $params = [];
+        $dateSql = self::df('DATE(s.sale_date)', $from, $to, $params);
+        $unitCostInclSql = "CASE
+                                WHEN pi.id IS NOT NULL AND pi.base_quantity > 0
+                                    THEN (pi.total / pi.base_quantity)
+                                ELSE si.cost_price * (1 + COALESCE(p.gst_percent, 0) / 100)
+                            END";
+        $sql = "SELECT s.id,
+                       s.invoice_no,
+                       DATE(s.sale_date) AS sale_date,
+                       COALESCE(NULLIF(s.customer_name, ''), 'Walk-in Customer') AS customer,
+                       s.sale_type,
+                       SUM(si.quantity) AS items,
+                       SUM(si.total) - COALESCE(SUM(ret.return_revenue), 0) AS revenue,
+                       SUM(($unitCostInclSql) * si.base_quantity) - COALESCE(SUM(($unitCostInclSql) * COALESCE(ret.return_base_qty, 0)), 0) AS cost
+                FROM sales s
+                JOIN sale_items si ON si.sale_id = s.id
+                LEFT JOIN stock_batches sb ON sb.id = si.batch_id
+                LEFT JOIN purchase_items pi ON pi.id = sb.purchase_item_id
+                LEFT JOIN products p ON p.id = si.product_id
+                LEFT JOIN (
+                    SELECT sri.sale_item_id,
+                           SUM(sri.total) AS return_revenue,
+                           SUM(sri.base_quantity) AS return_base_qty
+                    FROM sales_return_items sri
+                    JOIN sales_returns sr ON sr.id = sri.sales_return_id
+                    WHERE sr.status = 'completed'
+                    GROUP BY sri.sale_item_id
+                ) ret ON ret.sale_item_id = si.id
+                WHERE s.deleted_at IS NULL AND s.status = 'completed' $dateSql
+                GROUP BY s.id, s.invoice_no, DATE(s.sale_date), s.customer_name, s.sale_type
+                ORDER BY s.sale_date DESC, s.id DESC";
+        $rows = [];
+        foreach (self::fetch($pdo, $sql, $params) as $r) {
+            $revenue = self::money($r['revenue']);
+            $cost = self::money($r['cost']);
+            $profit = self::money($revenue - $cost);
+            $status = $profit > 0 ? 'Profit' : ($profit < 0 ? 'Loss' : 'Break-even');
+            $rows[] = [
+                'invoice_no' => self::text($r['invoice_no']),
+                'date' => self::text($r['sale_date']),
+                'customer' => self::text($r['customer']),
+                'sale_type' => ucfirst(self::text($r['sale_type'] ?: 'retail')),
+                'items' => self::qty($r['items']),
+                'revenue' => $revenue,
+                'cost' => $cost,
+                'profit' => $profit,
+                'margin' => self::money($revenue > 0 ? ($profit / $revenue) * 100 : 0),
+                'status' => $status,
+            ];
+        }
+        $totals = self::sumKeys($rows, ['revenue', 'cost', 'profit'], ['items']);
+        $totals['margin'] = self::money(
+            $totals['revenue'] > 0 ? ($totals['profit'] / $totals['revenue']) * 100 : 0
+        );
+        return [
+            'rows' => $rows,
+            'totals' => $totals,
+            'chart' => self::rowChart($rows, 'invoice_no', 'profit', 'Profit / Loss by Bill'),
         ];
     }
 

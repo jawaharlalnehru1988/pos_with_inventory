@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Boxes,
@@ -291,7 +291,7 @@ function PurchaseItemCombobox({
               setOpen(false);
               onQuickCreate();
             }}
-            className="underline font-semibold hover:text-[#693813] cursor-pointer disabled:opacity-50"
+            className="underline font-semibold hover:text-[#693813] dark:hover:text-amber-200 cursor-pointer disabled:opacity-50"
           >
             {isCreating ? 'Adding...' : '+ Add now'}
           </button>
@@ -363,6 +363,9 @@ function PurchaseItemCombobox({
 export function PurchaseCreatePage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const { id } = useParams<{ id: string }>();
+  const editId = id ? Number(id) : 0;
+  const isEdit = editId > 0;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [gstApplicable, setGstApplicable] = useState<'1' | '0'>('1');
@@ -378,10 +381,50 @@ export function PurchaseCreatePage() {
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const [creatingRowKey, setCreatingRowKey] = useState<string | null>(null);
+  const [loadedEditId, setLoadedEditId] = useState(0);
 
   const { data: initRes, isLoading } = useQuery({
     queryKey: ['purchases', 'init'],
     queryFn: () => api.get<{ ok: boolean; data: PurchaseInitData }>('/api/v1/purchases/init'),
+  });
+
+  const { data: editRes, isLoading: isEditLoading } = useQuery({
+    queryKey: ['purchases', 'detail', editId],
+    queryFn: () =>
+      api.get<{
+        ok: boolean;
+        data: {
+          purchase: {
+            id: number;
+            purchase_no: string;
+            supplier_id?: number | null;
+            supplier_bill_no?: string | null;
+            purchase_date: string;
+            place_of_supply?: string | null;
+            status: 'draft' | 'received';
+            gst_mode?: string;
+            discount_amount?: number | string;
+            freight?: number | string;
+            additional_charges?: number | string;
+            notes?: string | null;
+          };
+          items: Array<{
+            id: number;
+            product_id: number;
+            product_name: string;
+            unit_id?: number | null;
+            quantity: number | string;
+            unit_price: number | string;
+            discount_percent?: number | string;
+            cgst_rate?: number | string;
+            sgst_rate?: number | string;
+            igst_rate?: number | string;
+            batch_no?: string | null;
+            expiry_date?: string | null;
+          }>;
+        };
+      }>(`/api/v1/purchases/${editId}`),
+    enabled: isEdit,
   });
 
   const init = initRes?.data;
@@ -396,10 +439,52 @@ export function PurchaseCreatePage() {
   const defaultUnitId = units[0] ? String(units[0].id) : '1';
 
   useEffect(() => {
-    if (shopState && !placeOfSupply) {
+    if (!isEdit && shopState && !placeOfSupply) {
       setPlaceOfSupply(shopState);
     }
-  }, [shopState, placeOfSupply]);
+  }, [isEdit, shopState, placeOfSupply]);
+
+  useEffect(() => {
+    if (!isEdit || !editRes?.data?.purchase || loadedEditId === editId) return;
+    const p = editRes.data.purchase;
+    const items = editRes.data.items ?? [];
+    setSupplierId(String(p.supplier_id ?? 0));
+    setSupplierBillNo(p.supplier_bill_no ?? '');
+    setPurchaseDate((p.purchase_date ?? '').slice(0, 10) || new Date().toISOString().slice(0, 10));
+    setPlaceOfSupply(p.place_of_supply ?? shopState ?? '');
+    setStatus(p.status === 'draft' ? 'draft' : 'received');
+    setGstApplicable(p.gst_mode === 'none' ? '0' : '1');
+    setBillDiscount(String(p.discount_amount ?? 0));
+    setFreight(String(p.freight ?? 0));
+    setAdditionalCharges(String(p.additional_charges ?? 0));
+    setNotes(p.notes ?? '');
+    if (items.length > 0) {
+      setRows(
+        items.map((it, i) => {
+          const gstSum = Math.round(
+            num(it.igst_rate) > 0 ? num(it.igst_rate) : num(it.cgst_rate) + num(it.sgst_rate)
+          );
+          const gstStr = ['0', '5', '12', '18', '28'].includes(String(gstSum)) ? String(gstSum) : '0';
+          const up = num(it.unit_price);
+          return {
+            key: `edit-row-${it.id}-${i}`,
+            name: it.product_name ?? '',
+            product_id: String(it.product_id ?? ''),
+            unit_id: String(it.unit_id ?? defaultUnitId),
+            quantity: String(num(it.quantity)),
+            unit_price: up.toFixed(2),
+            base_price: up,
+            discount_percent: String(num(it.discount_percent)),
+            gst_percent: gstStr,
+            price_inclusive: '0',
+            batch_no: it.batch_no ?? '',
+            expiry_date: (it.expiry_date ?? '').slice(0, 10),
+          };
+        })
+      );
+    }
+    setLoadedEditId(editId);
+  }, [isEdit, editId, editRes, loadedEditId, shopState, defaultUnitId]);
 
   const isGstActive = gstEnabled && gstApplicable === '1';
 
@@ -530,7 +615,8 @@ export function PurchaseCreatePage() {
         }
       }
 
-      return api.post<{ ok: boolean; message: string }>('/api/v1/purchases', {
+      const endpoint = isEdit ? `/api/v1/purchases/${editId}` : '/api/v1/purchases';
+      return api.post<{ ok: boolean; message: string }>(endpoint, {
         supplier_id: Number(supplierId || 0),
         supplier_bill_no: supplierBillNo,
         purchase_date: purchaseDate,
@@ -611,7 +697,7 @@ export function PurchaseCreatePage() {
     form.submit();
   };
 
-  if (isLoading) {
+  if (isLoading || (isEdit && isEditLoading)) {
     return (
       <div className="h-[520px] rounded-xl bg-white dark:bg-gray-800 border border-[#e6e8ee] dark:border-gray-700 animate-pulse" />
     );
@@ -639,7 +725,9 @@ export function PurchaseCreatePage() {
           </span>
           <div>
             <div className="text-sm font-bold text-gray-900 dark:text-white leading-tight">Purchase Bill</div>
-            <div className="text-[11px] text-gray-500 dark:text-gray-400">New purchase entry</div>
+            <div className="text-[11px] text-gray-500 dark:text-gray-400">
+              {isEdit ? 'Edit purchase entry' : 'New purchase entry'}
+            </div>
           </div>
         </div>
 
@@ -648,7 +736,7 @@ export function PurchaseCreatePage() {
             Purchase
           </div>
           <div className="text-base font-extrabold text-gray-900 dark:text-white">
-            # {init?.next_number || 'PUR/NEW'}
+            # {isEdit ? (editRes?.data?.purchase?.purchase_no || `PUR #${editId}`) : (init?.next_number || 'PUR/NEW')}
           </div>
         </div>
 

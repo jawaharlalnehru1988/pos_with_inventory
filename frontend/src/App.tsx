@@ -175,6 +175,7 @@ function ProtectedRoutes() {
         <Route path="/purchases" element={<PurchasesPage initialView="list" />} />
         <Route path="/purchases/new" element={<PurchaseCreatePage />} />
         <Route path="/purchases/create" element={<PurchaseCreatePage />} />
+        <Route path="/purchases/:id/edit" element={<PurchaseCreatePage />} />
         <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
         <Route path="/purchase-order" element={<PurchaseOrdersPage />} />
         <Route path="/purchase-orders/create" element={<PurchaseOrderCreatePage />} />
@@ -207,6 +208,7 @@ function ProtectedRoutes() {
         <Route path="/report-wholesale" element={<ReportsPage reportType="wholesale" />} />
         <Route path="/report-products" element={<ReportsPage reportType="products" />} />
         <Route path="/report-profit" element={<ReportsPage reportType="profit" />} />
+        <Route path="/report-bill-profit" element={<ReportsPage reportType="bill-profit" />} />
         <Route path="/report-inventory" element={<ReportsPage reportType="inventory" />} />
         <Route path="/report-gst" element={<ReportsPage reportType="gst" />} />
         <Route path="/report-expense" element={<ReportsPage reportType="expenses" />} />

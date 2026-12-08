@@ -219,6 +219,31 @@ final class StaffApiController extends ApiController
         }
     }
 
+    public function deleteAttendance(Request $request, array $params = []): void
+    {
+        $this->verifyApiCsrf();
+        $pdo = $this->db();
+        $this->requireApiPermission($pdo, 'attendance.create');
+
+        $id = (int) ($params['id'] ?? 0);
+        $record = Attendance::find($pdo, $id);
+        if (!$record) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Attendance record not found.'], 404);
+        }
+
+        $stmt = $pdo->prepare('DELETE FROM attendance WHERE id = ?');
+        $stmt->execute([$id]);
+        AuditLog::log(
+            $pdo,
+            Auth::id(),
+            'delete',
+            'attendance',
+            (string) $id,
+            'Attendance deleted for employee #' . ($record['employee_id'] ?? '') . ' on ' . ($record['attendance_date'] ?? '')
+        );
+        $this->jsonResponse(['ok' => true, 'message' => 'Attendance record deleted.']);
+    }
+
     // -------------------------------------------------------------------------
     // 3. SALARY
     // -------------------------------------------------------------------------

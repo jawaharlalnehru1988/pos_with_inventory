@@ -46,6 +46,19 @@ final class ReportController extends Controller
         ['key' => 'margin', 'label' => 'Margin %', 'format' => 'number'],
     ];
 
+    private const BILL_PROFIT_COLUMNS = [
+        ['key' => 'invoice_no', 'label' => 'Bill No', 'format' => 'text'],
+        ['key' => 'date', 'label' => 'Date', 'format' => 'date'],
+        ['key' => 'customer', 'label' => 'Customer', 'format' => 'text'],
+        ['key' => 'sale_type', 'label' => 'Type', 'format' => 'text'],
+        ['key' => 'items', 'label' => 'Qty', 'format' => 'number'],
+        ['key' => 'revenue', 'label' => 'Revenue', 'format' => 'money'],
+        ['key' => 'cost', 'label' => 'Cost', 'format' => 'money'],
+        ['key' => 'profit', 'label' => 'Profit / Loss', 'format' => 'money'],
+        ['key' => 'margin', 'label' => 'Margin %', 'format' => 'number'],
+        ['key' => 'status', 'label' => 'Result', 'format' => 'text'],
+    ];
+
     private const INVENTORY_COLUMNS = [
         ['key' => 'product', 'label' => 'Product', 'format' => 'text'],
         ['key' => 'sku', 'label' => 'SKU', 'format' => 'text'],
@@ -143,6 +156,13 @@ final class ReportController extends Controller
             'description' => 'Sale value, cost and margin by product.',
             'dateFilter' => true,
             'columns' => self::PROFIT_COLUMNS,
+        ],
+        'report-bill-profit' => [
+            'method' => 'billProfit',
+            'title' => 'Bill-wise Profit and Loss',
+            'description' => 'Revenue, cost, net profit/loss and margin for every completed sale bill.',
+            'dateFilter' => true,
+            'columns' => self::BILL_PROFIT_COLUMNS,
         ],
         'report-inventory' => [
             'method' => 'inventory',

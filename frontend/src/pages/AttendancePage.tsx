@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Edit2, Plus, X } from 'lucide-react';
+import { Edit2, Plus, Trash2, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import {
   SortDir,
@@ -101,6 +101,15 @@ export function AttendancePage() {
       setModalOpen(false);
     },
     onError: (err: Error) => setFormError(err.message || 'Failed to save attendance.'),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) =>
+      api.post<{ ok: boolean; message: string }>(`/api/v1/attendance/${id}/delete`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['staff', 'attendance'] });
+    },
+    onError: (err: Error) => window.alert(err.message || 'Failed to delete attendance.'),
   });
 
   const openCreate = () => {
@@ -309,16 +318,36 @@ export function AttendancePage() {
                     <td className="px-4 py-2.5 text-gray-700 dark:text-gray-300">{r.check_out ? r.check_out.slice(0, 5) : '—'}</td>
                     <td className="px-4 py-2.5 text-right text-gray-700 dark:text-gray-200">{fmtNum(Number(r.overtime_hours || 0), 2)}</td>
                     <td className="px-4 py-2.5 text-gray-600 dark:text-gray-300">{r.notes || '—'}</td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
                       {canCreate && (
-                        <button
-                          type="button"
-                          onClick={() => openEdit(r)}
-                          title="Edit"
-                          className="p-1.5 rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEdit(r)}
+                            title="Edit"
+                            className="p-1.5 rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deleteMutation.isPending}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Delete attendance record for ${r.employee_name} on ${r.attendance_date}?`
+                                )
+                              ) {
+                                deleteMutation.mutate(r.id);
+                              }
+                            }}
+                            title="Delete"
+                            aria-label="Delete"
+                            className="p-1.5 rounded border border-red-200 dark:border-red-800/60 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       )}
                     </td>
                   </tr>
