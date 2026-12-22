@@ -119,6 +119,7 @@ function ProtectedRoutes() {
         <Route path="/dashboard" element={<DashboardPage dailyOnly={false} />} />
         <Route path="/dashboard/daily" element={<DashboardPage dailyOnly={true} />} />
         <Route path="/pos" element={<PosPage />} />
+        <Route path="/sales/:id/edit" element={<PosPage />} />
         <Route path="/sales" element={<SalesHistoryPage initialTab="sales" lockedSaleType="" />} />
         <Route path="/sales/retail" element={<SalesHistoryPage initialTab="sales" lockedSaleType="retail" />} />
         <Route path="/sales/wholesale" element={<SalesHistoryPage initialTab="sales" lockedSaleType="wholesale" />} />

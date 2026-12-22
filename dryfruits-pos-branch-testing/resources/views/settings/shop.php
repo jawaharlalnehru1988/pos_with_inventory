@@ -57,8 +57,12 @@
             <div class="card panel mb-3">
                 <div class="panel-head"><h6>Logo</h6></div>
                 <div class="panel-body text-center">
-                    <?php if (!empty($row['logo_path'])): ?>
-                        <img src="<?= e(asset($row['logo_path'])) ?>" alt="Shop logo" class="img-fluid mb-3" style="max-height:120px;object-fit:contain">
+                    <?php
+                    $legacyLogo = trim((string) ($row['logo_path'] ?? ''));
+                    $hasLegacyLogo = $legacyLogo !== '' && is_file(dirname(__DIR__, 3) . '/public/assets/' . ltrim($legacyLogo, '/'));
+                    ?>
+                    <?php if ($hasLegacyLogo): ?>
+                        <img src="<?= e(asset($legacyLogo)) ?>" alt="Shop logo" class="img-fluid mb-3" style="max-height:120px;object-fit:contain">
                     <?php else: ?>
                         <div class="roadmap-icon mx-auto mb-3"><i class="fa-regular fa-image"></i></div>
                     <?php endif; ?>

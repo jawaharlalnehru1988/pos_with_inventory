@@ -106,7 +106,22 @@
                         <td><?= $row['scope'] === 'product' ? 'Base' : 'Pack unit' ?></td>
                         <td class="text-end"><?= e(money(round((float) $row['retail_price'] * $priceGstFactor, 2))) ?></td>
                         <td><?= status_badge($row['status']) ?></td>
-                        <td class="text-end">
+                        <td class="text-end text-nowrap">
+                            <?php
+                            $packParams = [
+                                'product_id' => (int) ($row['product_id'] ?? $row['target_id']),
+                                'qty' => (int) ($defaultCopies ?? 1),
+                                'barcode_target' => $rowKey,
+                            ];
+                            if ($row['scope'] === 'unit' && !empty($row['unit_id'])) {
+                                $packParams['unit_id'] = (int) $row['unit_id'];
+                            }
+                            ?>
+                            <a href="<?= e(url_with_query('stock/packing/create', $packParams)) ?>"
+                               class="btn btn-sm btn-outline-success me-1"
+                               title="Stock Packing">
+                                <i class="fa-solid fa-boxes-packing"></i>
+                            </a>
                             <?php if ($barcode !== ''): ?>
                                 <button type="submit"
                                         form="barcodeListForm"

@@ -109,7 +109,7 @@ final class Customer
                 return [
                     'id' => 0,
                     'name' => 'Cash Sales',
-                    'phone' => '',
+                    'phone' => $phone,
                     'state_code' => '',
                     'reward_points' => 0,
                 ];
@@ -132,7 +132,7 @@ final class Customer
         return [
             'id' => (int) ($row['id'] ?? 0),
             'name' => $resolvedName,
-            'phone' => (string) ($row['phone'] ?? ''),
+            'phone' => $phone !== '' ? $phone : (string) ($row['phone'] ?? ''),
             'state_code' => (string) ($row['state_code'] ?? ''),
             'reward_points' => (int) ($row['reward_points'] ?? 0),
         ];

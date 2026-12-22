@@ -133,7 +133,7 @@ if (!function_exists('csrf_token')) {
     function csrf_check(): void
     {
         ensure_session();
-        $token = (string) ($_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+        $token = (string) ($_POST['csrf_token'] ?? $_POST['_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
         $stored = (string) ($_SESSION['csrf_token'] ?? '');
         if ($stored === '' || !hash_equals($stored, $token)) {
             http_response_code(419);

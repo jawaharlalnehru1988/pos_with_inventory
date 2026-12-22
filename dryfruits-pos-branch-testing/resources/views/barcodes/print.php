@@ -71,4 +71,13 @@
             <?php endfor; ?>
         <?php endforeach; ?>
     </div>
+    <?php if (!empty($_GET['autoprint'])): ?>
+        <script>
+            window.addEventListener('load', function () {
+                setTimeout(function () {
+                    window.print();
+                }, 150);
+            });
+        </script>
+    <?php endif; ?>
 <?php endif; ?>

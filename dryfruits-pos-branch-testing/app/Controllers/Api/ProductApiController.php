@@ -161,6 +161,78 @@ final class ProductApiController extends ApiController
         }
     }
 
+    public function uploadImage(Request $request, array $params): void
+    {
+        $this->verifyApiCsrf();
+        $pdo = $this->db();
+        $this->requireApiPermission($pdo, 'products.edit');
+
+        $id = (int) ($params['id'] ?? 0);
+        $existing = Product::find($pdo, $id);
+        if (!$existing) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Product not found.'], 404);
+        }
+
+        $file = $_FILES['image'] ?? null;
+        if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Select an image file to upload.'], 422);
+        }
+        if ((int) ($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Product image upload failed.'], 422);
+        }
+        $size = (int) ($file['size'] ?? 0);
+        if ($size <= 0 || $size > 5 * 1024 * 1024) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Product image must be under 5 MB.'], 422);
+        }
+
+        $tmpName = (string) ($file['tmp_name'] ?? '');
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $mime = $tmpName !== '' ? (string) $finfo->file($tmpName) : '';
+        $extMap = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/gif' => 'gif',
+            'image/webp' => 'webp',
+        ];
+        if (!isset($extMap[$mime])) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Product image must be JPG, PNG, GIF or WebP.'], 422);
+        }
+
+        $directory = dirname(__DIR__, 3) . '/public/assets/uploads/products';
+        if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Could not create product uploads directory.'], 500);
+        }
+
+        $filename = 'prod_' . $id . '_' . bin2hex(random_bytes(8)) . '.' . $extMap[$mime];
+        $target = $directory . '/' . $filename;
+        if (!move_uploaded_file($tmpName, $target)) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Could not store uploaded product image.'], 500);
+        }
+        @chmod($target, 0644);
+
+        $newRelativePath = 'uploads/products/' . $filename;
+        $oldPath = trim((string) ($existing['image_path'] ?? ''));
+
+        $stmt = $pdo->prepare('UPDATE products SET image_path = ?, updated_at = NOW() WHERE id = ?');
+        $stmt->execute([$newRelativePath, $id]);
+
+        if ($oldPath !== '' && str_starts_with($oldPath, 'uploads/products/')) {
+            $oldFull = dirname(__DIR__, 3) . '/public/assets/' . ltrim($oldPath, '/');
+            if (is_file($oldFull) && realpath($oldFull) !== realpath($target)) {
+                @unlink($oldFull);
+            }
+        }
+
+        AuditLog::log($pdo, Auth::id(), 'update', 'products', (string) $id, 'Product image uploaded (React): ' . (string) $existing['name']);
+
+        $this->jsonResponse([
+            'ok' => true,
+            'message' => 'Product image uploaded successfully.',
+            'image_path' => $newRelativePath,
+            'data' => Product::find($pdo, $id),
+        ]);
+    }
+
     public function delete(Request $request, array $params): void
     {
         $this->verifyApiCsrf();

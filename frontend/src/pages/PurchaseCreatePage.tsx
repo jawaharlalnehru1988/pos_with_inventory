@@ -689,7 +689,7 @@ export function PurchaseCreatePage() {
     if (csrfToken) {
       const csrf = document.createElement('input');
       csrf.type = 'hidden';
-      csrf.name = '_token';
+      csrf.name = 'csrf_token';
       csrf.value = csrfToken;
       form.appendChild(csrf);
     }

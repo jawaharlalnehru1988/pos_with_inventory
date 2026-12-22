@@ -46,6 +46,7 @@ return [
         '/api/v1/sales/{id}' => 'Api\\SaleApiController@show',
         '/api/v1/finance' => 'Api\\FinanceApiController@index',
         '/api/v1/reports' => 'Api\\ReportApiController@show',
+        '/api/v1/reports/export' => 'Api\\ReportApiController@export',
         '/api/v1/admin/overview' => 'Api\\AdminApiController@overview',
         '/api/v1/settings' => 'Api\\AdminApiController@settings',
 
@@ -102,6 +103,7 @@ return [
         '/api/v1/auth/logout' => 'Api\\AuthApiController@logout',
         '/api/v1/products' => 'Api\\ProductApiController@store',
         '/api/v1/products/{id}' => 'Api\\ProductApiController@update',
+        '/api/v1/products/{id}/image' => 'Api\\ProductApiController@uploadImage',
         '/api/v1/products/{id}/delete' => 'Api\\ProductApiController@delete',
         '/api/v1/pos/sales' => 'Api\\PosApiController@store',
 
@@ -151,6 +153,7 @@ return [
         // Phase 4: Sales, Finance, Settings
         '/api/v1/sales/{id}/discard-hold' => 'Api\\SaleApiController@discardHold',
         '/api/v1/sales/{id}/delete' => 'Api\\SaleApiController@deleteSale',
+        '/api/v1/sales/{id}/whatsapp' => 'Api\\SaleApiController@sendWhatsapp',
         '/api/v1/expenses' => 'Api\\FinanceApiController@createExpense',
         '/api/v1/expenses/{id}/cancel' => 'Api\\FinanceApiController@cancelExpense',
         '/api/v1/income' => 'Api\\FinanceApiController@createIncome',
@@ -180,6 +183,7 @@ return [
         '/api/v1/barcodes/assign-missing' => 'Api\\InventoryExtrasApiController@assignMissingBarcodes',
         '/api/v1/barcodes/save' => 'Api\\InventoryExtrasApiController@saveBarcode',
         '/api/v1/barcodes/clear' => 'Api\\InventoryExtrasApiController@clearBarcode',
+        '/api/v1/barcodes/pack' => 'Api\\InventoryExtrasApiController@packInline',
         '/api/v1/reward-claims' => 'Api\\SalesExtrasApiController@createRewardClaim',
         '/api/v1/reward-claims/{id}/approve' => 'Api\\SalesExtrasApiController@approveReward',
         '/api/v1/reward-claims/{id}/reject' => 'Api\\SalesExtrasApiController@rejectReward',
@@ -206,6 +210,7 @@ return [
         '/api/v1/branches/support/stop' => 'Api\\BranchApiController@supportStop',
         '/api/v1/branches/{id}/support/start' => 'Api\\BranchApiController@supportStart',
         '/api/v1/settings/shop' => 'Api\\SettingsApiController@saveShop',
+        '/api/v1/settings/shop/logo' => 'Api\\SettingsApiController@uploadShopLogo',
         '/api/v1/settings/financial-year/change' => 'Api\\SettingsApiController@changeFinancialYear',
         '/api/v1/settings/email' => 'Api\\SettingsApiController@saveEmail',
         '/api/v1/settings/email/test' => 'Api\\SettingsApiController@testEmail',

@@ -1,7 +1,10 @@
 <?php
 $format = (string) ($format ?? 'thermal');
 $copies = max(1, min(3, (int) ($copies ?? 1)));
+$isEmbed = (string) ($_GET['embed'] ?? '') === '1';
 $customerName = !empty($sale['customer_name']) ? $sale['customer_name'] : 'Cash Sales';
+$logoPath = trim((string) ($shop['logo_path'] ?? ''));
+$hasLogoFile = $logoPath !== '' && is_file(dirname(__DIR__, 3) . '/public/assets/' . ltrim($logoPath, '/'));
 $nonGst = strtolower((string) ($sale['gst_mode'] ?? '')) === 'none';
 $rightMarginMm = $format === 'a4'
     ? 0.0
@@ -50,6 +53,7 @@ if ($rightMarginCss === '') { $rightMarginCss = '0'; }
     }
 </style>
 
+<?php if (!$isEmbed): ?>
 <div class="no-print" style="max-width:<?= $format === 'a4' ? '210mm' : '80mm' ?>;margin:0 auto 12px">
     <button type="button" onclick="window.print()" class="btn btn-primary btn-sm">
         <i class="fa-solid fa-print me-1"></i>Print Invoice
@@ -58,15 +62,16 @@ if ($rightMarginCss === '') { $rightMarginCss = '0'; }
         <?php $waType = 'sale'; $waId = (int) $sale['id']; $waLabel = 'Cloud Send'; $waClass = 'btn btn-success btn-sm'; ?>
         <?php include __DIR__ . '/../whatsapp/_cloud_send.php'; ?>
     <?php endif; ?>
-    <a href="<?= e(url('sales/' . (int) $sale['id'])) ?>" class="btn btn-outline-secondary btn-sm">Back to sale</a>
+    <a href="<?= e(url('sales')) ?>" class="btn btn-outline-secondary btn-sm">Back to sales</a>
 </div>
+<?php endif; ?>
 
 <div class="invoice-wrap">
 <?php for ($copy = 0; $copy < $copies; $copy++): ?>
     <div class="invoice">
         <div class="invoice-head">
-            <?php if (!empty($shop['logo_path']) && ($invoice_show_logo ?? true)): ?>
-                <img class="logo" src="<?= e(asset($shop['logo_path'])) ?>" alt="Logo">
+            <?php if ($hasLogoFile && ($invoice_show_logo ?? true)): ?>
+                <img class="logo" src="<?= e(asset($logoPath)) ?>" alt="Logo">
             <?php endif; ?>
             <div class="shop"><?= e($shop['shop_name'] ?? 'Dry Fruits Traders') ?></div>
             <?php if (!empty($shop['legal_name'])): ?><div class="legal"><?= e($shop['legal_name']) ?></div><?php endif; ?>
@@ -88,7 +93,7 @@ if ($rightMarginCss === '') { $rightMarginCss = '0'; }
                 <td>
                     <strong>Customer:</strong> <?= e($customerName) ?>
                     <?php if (!empty($sale['customer_phone'])): ?>
-                        <br><span class="sub">Ph: <?= e($sale['customer_phone']) ?></span>
+                        <br><strong>Phone:</strong> <?= e($sale['customer_phone']) ?>
                     <?php endif; ?>
                 </td>
                 <td class="right"><strong>Type:</strong> <?= e(ucfirst((string) $sale['sale_type'])) ?></td>

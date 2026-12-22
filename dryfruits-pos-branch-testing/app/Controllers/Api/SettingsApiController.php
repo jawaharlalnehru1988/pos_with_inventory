@@ -50,6 +50,12 @@ final class SettingsApiController extends ApiController
         $this->requireApiPermission($pdo, 'settings.view');
 
         $row = $pdo->query('SELECT * FROM shop_settings WHERE id = 1')->fetch() ?: [];
+        if (!empty($row['logo_path'])) {
+            $logoFile = dirname(__DIR__, 3) . '/public/assets/' . ltrim((string) $row['logo_path'], '/');
+            if (!is_file($logoFile)) {
+                $row['logo_path'] = null;
+            }
+        }
         $this->jsonResponse([
             'ok' => true,
             'data' => [
@@ -57,6 +63,83 @@ final class SettingsApiController extends ApiController
                 'can_edit' => Auth::hasPermission($pdo, 'settings.edit') && BranchContext::support($pdo) === null,
                 'can_change_fy' => Auth::hasPermission($pdo, 'financial_year.change') && BranchContext::isHub($pdo),
             ],
+        ]);
+    }
+
+    public function uploadShopLogo(Request $request): void
+    {
+        $this->verifyApiCsrf();
+        $pdo = $this->db();
+        $this->requireApiPermission($pdo, 'settings.edit');
+
+        $existing = $pdo->query('SELECT logo_path FROM shop_settings WHERE id = 1')->fetch() ?: [];
+        $oldPath = trim((string) ($existing['logo_path'] ?? ''));
+
+        $body = $this->jsonBody();
+        if (!empty($body['remove'])) {
+            $pdo->prepare('UPDATE shop_settings SET logo_path = NULL WHERE id = 1')->execute();
+            if ($oldPath !== '' && str_starts_with($oldPath, 'uploads/shop/')) {
+                $oldFull = dirname(__DIR__, 3) . '/public/assets/' . ltrim($oldPath, '/');
+                if (is_file($oldFull)) {
+                    @unlink($oldFull);
+                }
+            }
+            AuditLog::log($pdo, Auth::id(), 'update', 'settings', 'shop_logo', 'Shop logo removed');
+            $this->jsonResponse(['ok' => true, 'message' => 'Shop logo removed successfully.', 'logo_path' => null]);
+        }
+
+        $file = $_FILES['logo'] ?? null;
+        if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Select a logo image file to upload.'], 422);
+        }
+        if ((int) ($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Logo upload failed.'], 422);
+        }
+        $size = (int) ($file['size'] ?? 0);
+        if ($size <= 0 || $size > 2 * 1024 * 1024) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Logo must be 2 MB or smaller.'], 422);
+        }
+
+        $tmpName = (string) ($file['tmp_name'] ?? '');
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $mime = $tmpName !== '' ? (string) $finfo->file($tmpName) : '';
+        $extMap = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/gif' => 'gif',
+            'image/webp' => 'webp',
+        ];
+        if (!isset($extMap[$mime]) || @getimagesize($tmpName) === false) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Only valid JPG, PNG, GIF or WebP logos are allowed.'], 422);
+        }
+
+        $directory = dirname(__DIR__, 3) . '/public/assets/uploads/shop';
+        if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Upload directory could not be created.'], 500);
+        }
+
+        $filename = 'shop_logo_' . bin2hex(random_bytes(8)) . '.' . $extMap[$mime];
+        $target = $directory . '/' . $filename;
+        if (!move_uploaded_file($tmpName, $target)) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Logo could not be stored.'], 500);
+        }
+        @chmod($target, 0644);
+
+        $newRelativePath = 'uploads/shop/' . $filename;
+        $pdo->prepare('UPDATE shop_settings SET logo_path = ? WHERE id = 1')->execute([$newRelativePath]);
+
+        if ($oldPath !== '' && str_starts_with($oldPath, 'uploads/shop/')) {
+            $oldFull = dirname(__DIR__, 3) . '/public/assets/' . ltrim($oldPath, '/');
+            if (is_file($oldFull) && realpath($oldFull) !== realpath($target)) {
+                @unlink($oldFull);
+            }
+        }
+
+        AuditLog::log($pdo, Auth::id(), 'update', 'settings', 'shop_logo', 'Shop logo updated');
+        $this->jsonResponse([
+            'ok' => true,
+            'message' => 'Shop logo uploaded successfully.',
+            'logo_path' => $newRelativePath,
         ]);
     }
 

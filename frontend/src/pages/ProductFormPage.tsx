@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Image as ImageIcon, Plus, Save, X } from 'lucide-react';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, getCsrfToken } from '@/lib/api';
 import { calcPackSelling, calcRetailPrice } from '@/lib/pricing';
 
 interface UnitOption {
@@ -19,9 +19,20 @@ interface UnitRowDraft {
   selling_price: string;
   barcode: string;
   status: boolean;
+  manual_conversion?: boolean;
+  manual_purchase?: boolean;
+  manual_selling?: boolean;
 }
 
 const ASSET_ORIGIN = import.meta.env.DEV ? 'http://localhost:8088' : '';
+
+function resolveProductImageUrl(path: string): string {
+  const clean = path.trim().replace(/^\/+/, '');
+  if (!clean) return '';
+  if (/^https?:\/\//i.test(clean)) return clean;
+  if (clean.startsWith('assets/')) return `${ASSET_ORIGIN}/${clean}`;
+  return `${ASSET_ORIGIN}/assets/${clean}`;
+}
 
 function num(v: string | number | undefined): number {
   const n = parseFloat(String(v ?? '0'));
@@ -53,6 +64,7 @@ export function ProductFormPage() {
 
   const [baseUnitId, setBaseUnitId] = useState('1');
   const [purchasePrice, setPurchasePrice] = useState('0');
+  const [previousPurchasePrice, setPreviousPurchasePrice] = useState(0);
   const [retailPrice, setRetailPrice] = useState('0');
   const [retailPriceManual, setRetailPriceManual] = useState(false);
   const [wholesalePrice, setWholesalePrice] = useState('0');
@@ -62,6 +74,8 @@ export function ProductFormPage() {
   const [stockQty, setStockQty] = useState(0);
   const [imagePath, setImagePath] = useState<string | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imageBroken, setImageBroken] = useState(false);
   const [unitRows, setUnitRows] = useState<UnitRowDraft[]>([]);
   const [loadedEditId, setLoadedEditId] = useState(0);
   const [error, setError] = useState('');
@@ -149,15 +163,23 @@ export function ProductFormPage() {
     setAllowNegativeStock(Number(p.allow_negative_stock ?? 1) === 1);
     setDescription(p.description ?? '');
     setBaseUnitId(String(p.base_unit_id ?? 1));
+    const loadedPurchase = Number(p.purchase_price ?? 0);
+    const loadedRetail = Number(p.retail_price ?? 0);
+    const expectedAutoRetail = loadedPurchase > 0 ? calcRetailPrice(loadedPurchase, hikePercent) : 0;
+    const isManualRetail =
+      Number(p.retail_price_manual ?? 0) === 1 ||
+      (loadedPurchase > 0 && Math.abs(loadedRetail - expectedAutoRetail) > 0.01);
     setPurchasePrice(String(p.purchase_price ?? 0));
+    setPreviousPurchasePrice(loadedPurchase);
     setRetailPrice(String(p.retail_price ?? 0));
-    setRetailPriceManual(Number(p.retail_price_manual ?? 0) === 1);
+    setRetailPriceManual(isManualRetail);
     setWholesalePrice(String(p.wholesale_price ?? 0));
     setLabelDiscountPercent(String(p.label_discount_percent ?? 0));
     setMinStock(String(p.min_stock ?? 0));
     setMaxStock(String(p.max_stock ?? 0));
     setStockQty(Number(p.stock_qty ?? 0));
     setImagePath(p.image_path ?? null);
+    setImageBroken(false);
     setUnitRows(
       (p.unit_rows ?? []).map((u) => ({
         unit_id: String(u.unit_id),
@@ -171,37 +193,100 @@ export function ProductFormPage() {
     setLoadedEditId(editId);
   }, [isEdit, editId, editRes, loadedEditId]);
 
+  const recalcUnitRows = (
+    rowsToUpdate: UnitRowDraft[],
+    nextBaseUnitId: string,
+    nextPurchaseStr: string,
+    nextRetailStr: string,
+    forceAll = false
+  ): UnitRowDraft[] => {
+    const baseUnit = units.find((u) => String(u.id) === nextBaseUnitId);
+    const baseGrams = Number(baseUnit?.conversion_to_base || 0);
+    const pNum = num(nextPurchaseStr);
+    const rNum = num(nextRetailStr);
+
+    return rowsToUpdate.map((row) => {
+      const packUnit = units.find((u) => String(u.id) === row.unit_id);
+      const packGrams = Math.round(Number(packUnit?.conversion_to_base || 0));
+      const conv =
+        baseGrams > 0 && packGrams > 0
+          ? packGrams / baseGrams
+          : Math.max(0.000001, num(row.conversion_factor));
+      const effectiveGrams = packGrams > 0 ? packGrams : Math.round(conv * (baseGrams > 0 ? baseGrams : 1000));
+
+      const nextConv =
+        forceAll || !row.manual_conversion ? Number(conv.toFixed(6)).toFixed(6) : row.conversion_factor;
+      const usedConv = num(nextConv) > 0 ? num(nextConv) : conv;
+      const nextPurchase =
+        forceAll || !row.manual_purchase ? (Math.round(pNum * usedConv * 100) / 100).toFixed(2) : row.purchase_price;
+      const nextSelling =
+        forceAll || !row.manual_selling
+          ? calcPackSelling(rNum, effectiveGrams).toFixed(2)
+          : row.selling_price;
+
+      return {
+        ...row,
+        conversion_factor: nextConv,
+        purchase_price: nextPurchase,
+        selling_price: nextSelling,
+      };
+    });
+  };
+
   const handlePurchasePriceChange = (val: string) => {
     setPurchasePrice(val);
     const p = num(val);
-    if (!retailPriceManual) {
+    const costIncreased = p > previousPurchasePrice + 0.005;
+    setPreviousPurchasePrice(p);
+    let effectiveRetailStr = retailPrice;
+    if (costIncreased || !retailPriceManual) {
       const nextRetail = p > 0 ? calcRetailPrice(p, hikePercent) : 0;
-      setRetailPrice(String(nextRetail));
+      effectiveRetailStr = String(nextRetail);
+      setRetailPrice(effectiveRetailStr);
+      if (costIncreased) {
+        setRetailPriceManual(false);
+      }
     }
+    setUnitRows((prev) => recalcUnitRows(prev, baseUnitId, val, effectiveRetailStr));
+  };
+
+  const handleRetailPriceChange = (val: string) => {
+    setRetailPrice(val);
+    setRetailPriceManual(true);
+    // When admin explicitly edits Retail price, recalculate Selling price across all pack units
+    setUnitRows((prev) =>
+      recalcUnitRows(
+        prev.map((r) => ({ ...r, manual_selling: false })),
+        baseUnitId,
+        purchasePrice,
+        val
+      )
+    );
+  };
+
+  const handleBaseUnitChange = (nextBaseId: string) => {
+    setBaseUnitId(nextBaseId);
+    setUnitRows((prev) => recalcUnitRows(prev, nextBaseId, purchasePrice, retailPrice));
   };
 
   const deriveUnitRow = (unitIdStr: string, existing: UnitRowDraft): UnitRowDraft => {
-    const baseUnit = units.find((u) => String(u.id) === baseUnitId);
-    const packUnit = units.find((u) => String(u.id) === unitIdStr);
-    if (!baseUnit || !packUnit) return { ...existing, unit_id: unitIdStr };
-    const baseGrams = Number(baseUnit.conversion_to_base || 1);
-    const packGrams = Number(packUnit.conversion_to_base || 1);
-    const conv = baseGrams > 0 ? packGrams / baseGrams : 1;
-    const derivedPurchase = Math.round(num(purchasePrice) * conv * 100) / 100;
-    const derivedSelling = calcPackSelling(num(retailPrice), packGrams);
-    return {
+    const cleanRow: UnitRowDraft = {
       ...existing,
       unit_id: unitIdStr,
-      conversion_factor: String(Number(conv.toFixed(6))),
-      purchase_price: derivedPurchase.toFixed(2),
-      selling_price: String(derivedSelling),
+      manual_conversion: false,
+      manual_purchase: false,
+      manual_selling: false,
     };
+    const baseUnit = units.find((u) => String(u.id) === baseUnitId);
+    const packUnit = units.find((u) => String(u.id) === unitIdStr);
+    if (!baseUnit || !packUnit) return cleanRow;
+    return recalcUnitRows([cleanRow], baseUnitId, purchasePrice, retailPrice, true)[0];
   };
 
   const saveMut = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const url = isEdit ? `/api/v1/products/${editId}` : '/api/v1/products';
-      return api.post<{ ok: boolean; message: string }>(url, {
+      const savedRes = await api.post<{ ok: boolean; message: string; data?: { id?: number } }>(url, {
         name,
         sku,
         barcode_mode: barcodeMode,
@@ -235,6 +320,25 @@ export function ProductFormPage() {
           status: u.status ? 1 : 0,
         })),
       });
+
+      const targetId = isEdit ? editId : Number(savedRes.data?.id || 0);
+      if (imageFile && targetId > 0) {
+        const fd = new FormData();
+        fd.append('image', imageFile);
+        const csrf = getCsrfToken();
+        const imgResp = await fetch(`/api/v1/products/${targetId}/image`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: csrf ? { 'X-CSRF-Token': csrf } : undefined,
+          body: fd,
+        });
+        const imgJson = (await imgResp.json().catch(() => null)) as { ok?: boolean; message?: string } | null;
+        if (!imgResp.ok || !imgJson?.ok) {
+          throw new ApiError(imgJson?.message || 'Product saved, but image upload failed.', imgResp.status);
+        }
+      }
+
+      return savedRes;
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['products'] });
@@ -530,7 +634,7 @@ export function ProductFormPage() {
                 <select
                   required
                   value={baseUnitId}
-                  onChange={(e) => setBaseUnitId(e.target.value)}
+                  onChange={(e) => handleBaseUnitChange(e.target.value)}
                   className="w-full h-9 px-2.5 text-sm rounded-md border border-[#d1d5db] dark:border-gray-600 bg-white dark:bg-gray-700"
                 >
                   {units.map((u) => (
@@ -570,10 +674,7 @@ export function ProductFormPage() {
                   step="0.01"
                   min="0"
                   value={retailPrice}
-                  onChange={(e) => {
-                    setRetailPrice(e.target.value);
-                    setRetailPriceManual(true);
-                  }}
+                  onChange={(e) => handleRetailPriceChange(e.target.value)}
                   className="w-full h-9 px-3 text-sm rounded-md border border-[#d1d5db] dark:border-gray-600 bg-white dark:bg-gray-700"
                 />
                 <div className="text-[11px] text-gray-500 mt-0.5">
@@ -742,7 +843,9 @@ export function ProductFormPage() {
                           onChange={(e) =>
                             setUnitRows((prev) =>
                               prev.map((r, i) =>
-                                i === idx ? { ...r, conversion_factor: e.target.value } : r
+                                i === idx
+                                  ? { ...r, conversion_factor: e.target.value, manual_conversion: true }
+                                  : r
                               )
                             )
                           }
@@ -758,7 +861,9 @@ export function ProductFormPage() {
                           onChange={(e) =>
                             setUnitRows((prev) =>
                               prev.map((r, i) =>
-                                i === idx ? { ...r, purchase_price: e.target.value } : r
+                                i === idx
+                                  ? { ...r, purchase_price: e.target.value, manual_purchase: true }
+                                  : r
                               )
                             )
                           }
@@ -774,7 +879,9 @@ export function ProductFormPage() {
                           onChange={(e) =>
                             setUnitRows((prev) =>
                               prev.map((r, i) =>
-                                i === idx ? { ...r, selling_price: e.target.value } : r
+                                i === idx
+                                  ? { ...r, selling_price: e.target.value, manual_selling: true }
+                                  : r
                               )
                             )
                           }
@@ -843,10 +950,11 @@ export function ProductFormPage() {
               <h6 className="text-sm font-bold text-gray-900 dark:text-white">Product image</h6>
             </div>
             <div className="p-4 text-center space-y-3">
-              {imagePreview || imagePath ? (
+              {(imagePreview || imagePath) && !imageBroken ? (
                 <img
-                  src={imagePreview || `${ASSET_ORIGIN}/${imagePath!.replace(/^\/+/, '')}`}
+                  src={imagePreview || resolveProductImageUrl(imagePath!)}
                   alt="Product"
+                  onError={() => setImageBroken(true)}
                   className="mx-auto rounded max-h-44 object-contain"
                 />
               ) : (
@@ -858,12 +966,16 @@ export function ProductFormPage() {
                 type="file"
                 accept="image/jpeg,image/png,image/gif,image/webp"
                 onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) setImagePreview(URL.createObjectURL(f));
+                  const f = e.target.files?.[0] ?? null;
+                  setImageFile(f);
+                  if (f) {
+                    setImageBroken(false);
+                    setImagePreview(URL.createObjectURL(f));
+                  }
                 }}
-                className="block w-full text-xs text-gray-600 dark:text-gray-300 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border file:border-gray-300 file:bg-white file:text-xs file:font-medium hover:file:bg-gray-50"
+                className="block w-full text-xs text-gray-600 dark:text-gray-300 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border file:border-gray-300 dark:file:border-gray-600 file:bg-white dark:file:bg-gray-700 file:text-gray-800 dark:file:text-gray-100 file:text-xs file:font-medium hover:file:bg-gray-50 dark:hover:file:bg-gray-600"
               />
-              <div className="text-xs text-gray-500">JPG, PNG, GIF or WebP up to 2 MB.</div>
+              <div className="text-xs text-gray-500">JPG, PNG, GIF or WebP up to 5 MB.</div>
             </div>
           </div>
 

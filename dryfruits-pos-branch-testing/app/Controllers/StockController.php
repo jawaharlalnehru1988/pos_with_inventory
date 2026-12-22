@@ -306,11 +306,19 @@ final class StockController extends Controller
     {
         $pdo = $this->db();
         $this->authorize($pdo, 'stock.transfer');
+        $prefillProduct = (int) $request->input('product_id', 0);
+        $prefillUnit = (int) $request->input('unit_id', 0);
+        $prefillQty = (float) $request->input('qty', 0);
         $this->renderPacking($pdo, [
             'from_location' => Stock::BULK_LOCATION,
             'packing_date' => date('Y-m-d'),
             'notes' => '',
-            'rows' => [['product_id' => '', 'unit_id' => '', 'batch_id' => '', 'quantity' => '']],
+            'rows' => [[
+                'product_id' => $prefillProduct > 0 ? (string) $prefillProduct : '',
+                'unit_id' => $prefillUnit > 0 ? (string) $prefillUnit : '',
+                'batch_id' => '',
+                'quantity' => $prefillQty > 0 ? rtrim(rtrim(number_format($prefillQty, 4, '.', ''), '0'), '.') : '',
+            ]],
         ], []);
     }
 

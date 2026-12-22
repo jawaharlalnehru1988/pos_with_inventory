@@ -111,10 +111,24 @@ final class PosApiController extends ApiController
     {
         $this->verifyApiCsrf();
         $pdo = $this->db();
-        $this->requireApiPermission($pdo, 'pos.create');
-
         $body = $this->jsonBody();
-        $hold = !empty($body['hold']);
+        $editSaleId = max(0, (int) ($body['edit_sale_id'] ?? 0));
+        $this->requireApiPermission($pdo, $editSaleId > 0 ? 'sales.edit' : 'pos.create');
+
+        $existingSale = null;
+        if ($editSaleId > 0) {
+            $existingSale = Sale::find($pdo, $editSaleId);
+            if (!$existingSale || (string) ($existingSale['status'] ?? '') !== 'completed') {
+                $this->jsonResponse(['ok' => false, 'message' => 'Only completed sales can be edited.'], 422);
+            }
+            $returnStmt = $pdo->prepare("SELECT COUNT(*) FROM sales_returns WHERE sale_id = ? AND status <> 'cancelled'");
+            $returnStmt->execute([$editSaleId]);
+            if ((int) $returnStmt->fetchColumn() > 0) {
+                $this->jsonResponse(['ok' => false, 'message' => 'A sale with returns cannot be edited.'], 422);
+            }
+        }
+
+        $hold = $editSaleId > 0 ? false : !empty($body['hold']);
         $payLater = !$hold && !empty($body['pay_later']);
         $allowCredit = Auth::hasPermission($pdo, 'sales.credit');
 
@@ -202,7 +216,8 @@ final class PosApiController extends ApiController
 
         $values = [
             'sale_id' => (int) ($body['sale_id'] ?? 0),
-            'edit_sale_id' => 0,
+            'edit_sale_id' => $editSaleId,
+            'invoice_no' => $existingSale ? (string) ($existingSale['invoice_no'] ?? '') : '',
             'quotation_id' => (int) ($body['quotation_id'] ?? 0),
             'sale_type' => $saleType,
             'gst_applicable' => isset($body['gst_applicable']) && (string) $body['gst_applicable'] === '0' ? '0' : '1',
@@ -237,13 +252,13 @@ final class PosApiController extends ApiController
             AuditLog::log(
                 $pdo,
                 Auth::id(),
-                $hold ? 'hold' : 'create',
+                $editSaleId > 0 ? 'update' : ($hold ? 'hold' : 'create'),
                 'sales',
                 (string) $saleId,
-                ($hold ? 'Held' : 'Completed') . ' ' . $values['sale_type'] . ' bill (React)'
+                ($editSaleId > 0 ? 'Updated' : ($hold ? 'Held' : 'Completed')) . ' ' . $values['sale_type'] . ' bill (React)'
             );
 
-            if (!$hold) {
+            if (!$hold && $editSaleId === 0) {
                 try {
                     (new WhatsAppCloudService($pdo))->sendSaleBill($saleId, Auth::id());
                 } catch (Throwable) {
@@ -254,16 +269,21 @@ final class PosApiController extends ApiController
             $saved = Sale::find($pdo, $saleId);
             $this->jsonResponse([
                 'ok' => true,
-                'message' => $hold ? 'Bill held successfully.' : 'Sale completed successfully.',
+                'message' => $editSaleId > 0
+                    ? 'Sale bill updated successfully.'
+                    : ($hold ? 'Bill held successfully.' : 'Sale completed successfully.'),
                 'data' => [
                     'sale_id' => $saleId,
                     'invoice_no' => (string) ($saved['invoice_no'] ?? ''),
-                    'grand_total' => (float) ($saved['grand_total'] ?? 0),
+                    'customer_name' => (string) ($saved['customer_name'] ?? 'Cash Sales'),
+                    'customer_phone' => (string) ($saved['customer_phone'] ?? ''),
+                    'grand_total' => (float) ($saved['total'] ?? 0),
                     'hold' => $hold,
+                    'edited' => $editSaleId > 0,
                     'print_url' => url('sales/' . $saleId . '/print'),
                     'detail_url' => url('sales/' . $saleId),
                 ],
-            ], 201);
+            ], $editSaleId > 0 ? 200 : 201);
         } catch (Throwable $e) {
             $this->jsonResponse([
                 'ok' => false,

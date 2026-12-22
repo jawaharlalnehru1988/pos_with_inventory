@@ -152,6 +152,79 @@ describe('React UI Pages & Top Navbar', () => {
     expect(mrpInput.value).toBe('1250');
   });
 
+  it('auto-recalculates pack unit Selling price when admin edits Retail price on Edit Product', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes('/api/v1/auth/me')) {
+          return { ok: true, status: 200, text: async () => JSON.stringify(AUTH_ME_MOCK) };
+        }
+        if (url.includes('/api/v1/products/1')) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                ok: true,
+                data: {
+                  id: 1,
+                  name: 'ALMOND',
+                  base_unit_id: 2,
+                  purchase_price: 1075,
+                  retail_price: 1344,
+                  retail_price_manual: 0,
+                  wholesale_price: 1050,
+                  unit_rows: [
+                    { unit_id: 3, conversion_factor: 0.1, purchase_price: 107.5, selling_price: 134, barcode: '8900001000196', status: 1 },
+                    { unit_id: 4, conversion_factor: 0.25, purchase_price: 268.75, selling_price: 331, barcode: '8900001000202', status: 1 },
+                  ],
+                },
+              }),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              ok: true,
+              data: {
+                products: [],
+                categories: [{ id: 1, name: 'Nuts' }],
+                brands: [{ id: 1, name: 'Premium' }],
+                units: [
+                  { id: 2, name: 'Kilogram', symbol: 'kg', conversion_to_base: 1000 },
+                  { id: 3, name: '100 Gram', symbol: '100g', conversion_to_base: 100 },
+                  { id: 4, name: '250 Gram', symbol: '250g', conversion_to_base: 250 },
+                ],
+                retail_hike_percent: 25,
+                permissions: { create: true, edit: true, delete: true },
+              },
+            }),
+        };
+      })
+    );
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/products/:id/edit" element={<ProductFormPage />} />
+      </Routes>,
+      ['/products/1/edit']
+    );
+
+    await waitFor(() => expect(screen.getByDisplayValue('ALMOND')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByDisplayValue('134')).toBeInTheDocument());
+
+    const retailInput = screen.getByText(/Retail price \(\+25% default\)/i).parentElement!.querySelector('input')! as HTMLInputElement;
+    fireEvent.change(retailInput, { target: { value: '1300' } });
+
+    const mrpInput = screen.getByText(/MRP \(= retail\)/i).parentElement!.querySelector('input')! as HTMLInputElement;
+    expect(mrpInput.value).toBe('1300');
+
+    expect(screen.getByDisplayValue('130.00')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('320.00')).toBeInTheDocument();
+  });
+
   it('renders PosPage, adds item to cart, and calculates cash balance to return', async () => {
     vi.stubGlobal(
       'fetch',

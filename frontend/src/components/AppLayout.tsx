@@ -288,7 +288,21 @@ export function AppLayout() {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [logoBroken, setLogoBroken] = useState(false);
   const navRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setLogoBroken(false);
+  }, [shop?.logo_path]);
+
+  const rawLogoPath = (shop?.logo_path ?? '').trim().replace(/^\/+/, '');
+  const shopLogoUrl = rawLogoPath
+    ? /^https?:\/\//i.test(rawLogoPath)
+      ? rawLogoPath
+      : rawLogoPath.startsWith('assets/')
+      ? `${LEGACY_ORIGIN}/${rawLogoPath}`
+      : `${LEGACY_ORIGIN}/assets/${rawLogoPath}`
+    : '';
   const headerRef = useRef<HTMLElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
@@ -362,9 +376,20 @@ export function AppLayout() {
         <div className="px-3.5 min-h-[58px] py-1.5 flex items-center gap-2">
           {/* Brand */}
           <Link to="/dashboard" className="flex items-center gap-2 shrink-0">
-            <span className="w-8 h-8 rounded-[9px] brand-mark-gradient text-[#3b1f0a] flex items-center justify-center shadow">
-              <Sprout className="w-4 h-4" />
-            </span>
+            {shopLogoUrl && !logoBroken ? (
+              <span className="w-8 h-8 rounded-[9px] bg-white p-0.5 flex items-center justify-center shadow overflow-hidden">
+                <img
+                  src={shopLogoUrl}
+                  alt={shop?.shop_name || 'Shop logo'}
+                  onError={() => setLogoBroken(true)}
+                  className="w-full h-full object-contain"
+                />
+              </span>
+            ) : (
+              <span className="w-8 h-8 rounded-[9px] brand-mark-gradient text-[#3b1f0a] flex items-center justify-center shadow">
+                <Sprout className="w-4 h-4" />
+              </span>
+            )}
             <span className="leading-tight">
               <strong className="block text-[12px] font-bold text-white whitespace-nowrap leading-[1.15]">
                 {shop?.shop_name || 'Sri Raani Dry Fruits Traders'}

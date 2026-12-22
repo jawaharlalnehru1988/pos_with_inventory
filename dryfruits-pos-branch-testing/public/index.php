@@ -43,13 +43,17 @@ if (
     $routePath = $request->route();
     $isBackendEndpoint = str_starts_with($routePath, '/api/')
         || str_starts_with($routePath, '/app')
+        || $routePath === '/reports/export'
         || str_starts_with($routePath, '/reports/export/')
         || str_starts_with($routePath, '/gst-returns/export/')
+        || str_starts_with($routePath, '/gst-returns/download/')
         || str_starts_with($routePath, '/purchases/import')
         || str_starts_with($routePath, '/whatsapp/webhook')
         || str_starts_with($routePath, '/install')
         || str_ends_with($routePath, '/print')
-        || str_ends_with($routePath, '/download');
+        || str_ends_with($routePath, '/download')
+        || str_ends_with($routePath, '/attachment')
+        || str_ends_with($routePath, '/pdf');
 
     if (!$isBackendEndpoint) {
         $target = $routePath === '/' ? '/app/' : '/app' . $routePath;

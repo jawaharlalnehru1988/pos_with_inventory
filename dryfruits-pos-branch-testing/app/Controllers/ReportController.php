@@ -160,9 +160,20 @@ final class ReportController extends Controller
         'report-bill-profit' => [
             'method' => 'billProfit',
             'title' => 'Bill-wise Profit and Loss',
-            'description' => 'Revenue, cost, net profit/loss and margin for every completed sale bill.',
+            'description' => 'Profit = Sales (incl. GST) − Purchase (incl. GST) for every completed sale bill.',
             'dateFilter' => true,
-            'columns' => self::BILL_PROFIT_COLUMNS,
+            'columns' => [
+                ['key' => 'invoice_no', 'label' => 'Bill No', 'format' => 'text'],
+                ['key' => 'date', 'label' => 'Date', 'format' => 'date'],
+                ['key' => 'customer', 'label' => 'Customer', 'format' => 'text'],
+                ['key' => 'sale_type', 'label' => 'Type', 'format' => 'text'],
+                ['key' => 'items', 'label' => 'Qty', 'format' => 'number'],
+                ['key' => 'revenue', 'label' => 'Sales (Incl. GST)', 'format' => 'money'],
+                ['key' => 'cost', 'label' => 'Purchase (Incl. GST)', 'format' => 'money'],
+                ['key' => 'profit', 'label' => 'Profit / Loss', 'format' => 'money'],
+                ['key' => 'margin', 'label' => 'Margin %', 'format' => 'number'],
+                ['key' => 'status', 'label' => 'Result', 'format' => 'text'],
+            ],
         ],
         'report-inventory' => [
             'method' => 'inventory',
@@ -251,13 +262,20 @@ final class ReportController extends Controller
         [$from, $to] = $this->range($request);
         $method = $definition['method'];
         $report = Report::$method($pdo, $from, $to);
+        $shop = $pdo->query('SELECT shop_name, gstin, address, city, state, pincode, phone FROM shop_settings WHERE id = 1')->fetch() ?: [];
 
         ReportExportService::download(
             (string) $request->input('format', 'csv'),
             $definition['title'],
             $definition['columns'],
-            $report['rows'],
-            $slug . '-' . date('Y-m-d')
+            $report['rows'] ?? [],
+            $slug . '-' . date('Y-m-d'),
+            $report['totals'] ?? [],
+            [
+                'shop' => $shop,
+                'from' => !empty($definition['dateFilter']) ? $from : '',
+                'to' => !empty($definition['dateFilter']) ? $to : '',
+            ]
         );
     }
 

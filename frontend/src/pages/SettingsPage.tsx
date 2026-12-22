@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Edit2, Plus, Save, Send, Trash2, X } from 'lucide-react';
-import { api, ApiError } from '@/lib/api';
+import { Edit2, Image as ImageIcon, Plus, Save, Send, Trash2, X } from 'lucide-react';
+import { api, ApiError, getCsrfToken } from '@/lib/api';
 import { SettingsTabKey, SettingsTabs } from '@/components/SettingsTabs';
 import { statusBadgeClass } from '@/components/DataTableControls';
 import {
@@ -73,10 +73,24 @@ export function SettingsPage({ initialTab = 'shop' }: { initialTab?: SettingsTab
 // -----------------------------------------------------------------------------
 // 1. SHOP PROFILE
 // -----------------------------------------------------------------------------
+const ASSET_ORIGIN = import.meta.env.DEV ? 'http://localhost:8088' : '';
+
+function resolveShopLogoUrl(path: string | null | undefined): string {
+  const clean = (path ?? '').trim().replace(/^\/+/, '');
+  if (!clean) return '';
+  if (/^https?:\/\//i.test(clean)) return clean;
+  if (clean.startsWith('assets/')) return `${ASSET_ORIGIN}/${clean}`;
+  return `${ASSET_ORIGIN}/assets/${clean}`;
+}
+
 function ShopProfileTab() {
   const qc = useQueryClient();
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [existingLogoPath, setExistingLogoPath] = useState<string | null>(null);
+  const [logoImgBroken, setLogoImgBroken] = useState(false);
   const [form, setForm] = useState({
     shop_name: '',
     legal_name: '',
@@ -94,7 +108,7 @@ function ShopProfileTab() {
 
   const { data, isLoading } = useQuery({
     queryKey: ['settings', 'shop'],
-    queryFn: () => api.get<{ ok: boolean; data: { row: Record<string, string>; can_edit: boolean } }>('/api/v1/settings/shop'),
+    queryFn: () => api.get<{ ok: boolean; data: { row: Record<string, string | null>; can_edit: boolean } }>('/api/v1/settings/shop'),
   });
 
   useEffect(() => {
@@ -114,13 +128,84 @@ function ShopProfileTab() {
       invoice_footer: r.invoice_footer ?? '',
       return_policy: r.return_policy ?? '',
     });
+    setExistingLogoPath(r.logo_path ?? null);
+    setLogoImgBroken(false);
   }, [data]);
 
-  const saveMut = useMutation({
-    mutationFn: () => api.post<{ ok: boolean; message: string }>('/api/v1/settings/shop', form),
+  useEffect(() => {
+    if (!logoFile) {
+      setLogoPreview(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(logoFile);
+    setLogoPreview(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [logoFile]);
+
+  const uploadLogoRequest = async (file: File) => {
+    const fd = new FormData();
+    fd.append('logo', file);
+    const csrf = getCsrfToken();
+    const resp = await fetch('/api/v1/settings/shop/logo', {
+      method: 'POST',
+      credentials: 'include',
+      headers: csrf ? { 'X-CSRF-Token': csrf } : undefined,
+      body: fd,
+    });
+    const json = (await resp.json().catch(() => null)) as { ok?: boolean; message?: string; logo_path?: string | null } | null;
+    if (!resp.ok || !json?.ok) {
+      throw new ApiError(json?.message || 'Logo upload failed.', resp.status);
+    }
+    return json;
+  };
+
+  const uploadLogoMut = useMutation({
+    mutationFn: (file: File) => uploadLogoRequest(file),
     onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: ['settings', 'shop'] });
-      qc.invalidateQueries({ queryKey: ['auth', 'me'] });
+      setLogoFile(null);
+      setExistingLogoPath(res.logo_path ?? null);
+      setLogoImgBroken(false);
+      void qc.invalidateQueries({ queryKey: ['settings', 'shop'] });
+      void qc.invalidateQueries({ queryKey: ['auth', 'me'] });
+      setErr('');
+      setMsg(res.message || 'Shop logo uploaded successfully.');
+    },
+    onError: (e) => {
+      setMsg('');
+      setErr(e instanceof ApiError ? e.message : 'Failed to upload shop logo.');
+    },
+  });
+
+  const removeLogoMut = useMutation({
+    mutationFn: () => api.post<{ ok: boolean; message: string }>('/api/v1/settings/shop/logo', { remove: 1 }),
+    onSuccess: (res) => {
+      setLogoFile(null);
+      setExistingLogoPath(null);
+      void qc.invalidateQueries({ queryKey: ['settings', 'shop'] });
+      void qc.invalidateQueries({ queryKey: ['auth', 'me'] });
+      setErr('');
+      setMsg(res.message);
+    },
+    onError: (e) => {
+      setMsg('');
+      setErr(e instanceof ApiError ? e.message : 'Failed to remove shop logo.');
+    },
+  });
+
+  const saveMut = useMutation({
+    mutationFn: async () => {
+      const res = await api.post<{ ok: boolean; message: string }>('/api/v1/settings/shop', form);
+      if (logoFile) {
+        const logoRes = await uploadLogoRequest(logoFile);
+        setLogoFile(null);
+        setExistingLogoPath(logoRes.logo_path ?? null);
+        setLogoImgBroken(false);
+      }
+      return res;
+    },
+    onSuccess: (res) => {
+      void qc.invalidateQueries({ queryKey: ['settings', 'shop'] });
+      void qc.invalidateQueries({ queryKey: ['auth', 'me'] });
       setErr('');
       setMsg(res.message);
     },
@@ -130,8 +215,22 @@ function ShopProfileTab() {
     },
   });
 
+  const handleLogoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setMsg('');
+      setErr('Logo must be 2 MB or smaller.');
+      return;
+    }
+    setLogoFile(file);
+    uploadLogoMut.mutate(file);
+  };
+
   if (isLoading) return <div className="p-8 text-center text-gray-400 text-sm">Loading shop profile...</div>;
   const canEdit = data?.data.can_edit ?? false;
+  const currentLogoSrc = logoPreview || (!logoImgBroken ? resolveShopLogoUrl(existingLogoPath) : '');
 
   return (
     <form
@@ -139,66 +238,137 @@ function ShopProfileTab() {
         e.preventDefault();
         saveMut.mutate();
       }}
-      className="bg-white dark:bg-gray-800 rounded-xl border border-[#e6e8ee] dark:border-gray-700 p-5 space-y-4 shadow-xs max-w-4xl"
+      className="space-y-4 max-w-5xl"
     >
       <StatusBanner message={msg} error={err} />
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-xs font-semibold mb-1">Shop Name *</label>
-          <input required disabled={!canEdit} value={form.shop_name} onChange={(e) => setForm({ ...form, shop_name: e.target.value })} className={inputCls} />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold mb-1">Legal Name</label>
-          <input disabled={!canEdit} value={form.legal_name} onChange={(e) => setForm({ ...form, legal_name: e.target.value })} className={inputCls} />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold mb-1">GSTIN</label>
-          <input disabled={!canEdit} value={form.gstin} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} className={`${inputCls} font-mono uppercase`} />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold mb-1">Phone</label>
-          <input disabled={!canEdit} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={inputCls} />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold mb-1">Email</label>
-          <input type="email" disabled={!canEdit} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={inputCls} />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold mb-1">City</label>
-          <input disabled={!canEdit} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className={inputCls} />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold mb-1">State</label>
-          <input disabled={!canEdit} value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} className={inputCls} />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-semibold mb-1">State Code</label>
-            <input disabled={!canEdit} value={form.state_code} onChange={(e) => setForm({ ...form, state_code: e.target.value.toUpperCase() })} className={inputCls} />
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+        <div className="lg:col-span-2 bg-white dark:bg-gray-800 rounded-xl border border-[#e6e8ee] dark:border-gray-700 p-5 space-y-4 shadow-xs">
+          <h2 className="text-sm font-bold text-gray-900 dark:text-white border-b border-gray-100 dark:border-gray-700 pb-2">
+            Business details
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold mb-1">Shop Name *</label>
+              <input required disabled={!canEdit} value={form.shop_name} onChange={(e) => setForm({ ...form, shop_name: e.target.value })} className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Legal Name</label>
+              <input disabled={!canEdit} value={form.legal_name} onChange={(e) => setForm({ ...form, legal_name: e.target.value })} className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">GSTIN</label>
+              <input disabled={!canEdit} value={form.gstin} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} className={`${inputCls} font-mono uppercase`} />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Phone</label>
+              <input disabled={!canEdit} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Email</label>
+              <input type="email" disabled={!canEdit} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">City</label>
+              <input disabled={!canEdit} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">State</label>
+              <input disabled={!canEdit} value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} className={inputCls} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold mb-1">State Code</label>
+                <input disabled={!canEdit} value={form.state_code} onChange={(e) => setForm({ ...form, state_code: e.target.value.toUpperCase() })} className={inputCls} />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Pincode</label>
+                <input disabled={!canEdit} value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value })} className={inputCls} />
+              </div>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold mb-1">Address</label>
+              <textarea rows={2} disabled={!canEdit} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className={inputCls} />
+            </div>
           </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1">Pincode</label>
-            <input disabled={!canEdit} value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value })} className={inputCls} />
+        </div>
+
+        <div className="space-y-4">
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-[#e6e8ee] dark:border-gray-700 p-5 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-2">
+              <h2 className="text-sm font-bold text-gray-900 dark:text-white">Logo</h2>
+              {canEdit && existingLogoPath && !logoImgBroken && (
+                <button
+                  type="button"
+                  disabled={removeLogoMut.isPending}
+                  onClick={() => removeLogoMut.mutate()}
+                  className="text-xs text-red-600 hover:text-red-700 dark:text-red-400 font-medium inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Remove
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-col items-center justify-center p-3 rounded-lg border border-dashed border-gray-300 dark:border-gray-600 bg-gray-50/60 dark:bg-gray-900/40 min-h-[130px]">
+              {currentLogoSrc ? (
+                <img
+                  src={currentLogoSrc}
+                  alt="Shop logo"
+                  onError={() => setLogoImgBroken(true)}
+                  className="max-h-28 max-w-full object-contain rounded"
+                />
+              ) : (
+                <div className="flex flex-col items-center text-gray-400 text-xs gap-1.5">
+                  <ImageIcon className="w-8 h-8 opacity-70" />
+                  <span>No logo uploaded</span>
+                </div>
+              )}
+            </div>
+
+            {canEdit && (
+              <div className="space-y-1.5">
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/gif,image/webp"
+                  disabled={uploadLogoMut.isPending}
+                  onChange={handleLogoSelect}
+                  className="block w-full text-xs text-gray-600 dark:text-gray-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border file:border-gray-300 dark:file:border-gray-600 file:text-xs file:font-semibold file:bg-gray-50 dark:file:bg-gray-700 file:text-gray-700 dark:file:text-gray-200 hover:file:bg-gray-100 file:cursor-pointer cursor-pointer"
+                />
+                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                  {uploadLogoMut.isPending
+                    ? 'Uploading logo...'
+                    : 'JPG, PNG, GIF or WebP up to 2 MB. Displayed in the top navigation bar and on printed sales bills.'}
+                </p>
+              </div>
+            )}
           </div>
-        </div>
-        <div className="sm:col-span-2">
-          <label className="block text-xs font-semibold mb-1">Address</label>
-          <textarea rows={2} disabled={!canEdit} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className={inputCls} />
-        </div>
-        <div className="sm:col-span-2">
-          <label className="block text-xs font-semibold mb-1">Invoice Footer</label>
-          <textarea rows={2} disabled={!canEdit} value={form.invoice_footer} onChange={(e) => setForm({ ...form, invoice_footer: e.target.value })} className={inputCls} />
-        </div>
-        <div className="sm:col-span-2">
-          <label className="block text-xs font-semibold mb-1">Return Policy</label>
-          <textarea rows={2} disabled={!canEdit} value={form.return_policy} onChange={(e) => setForm({ ...form, return_policy: e.target.value })} className={inputCls} />
+
+          {canEdit && (
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-[#e6e8ee] dark:border-gray-700 p-4 shadow-xs">
+              <h2 className="text-sm font-bold text-gray-900 dark:text-white mb-3">Save profile</h2>
+              <button type="submit" disabled={saveMut.isPending || uploadLogoMut.isPending} className={`${btnPrimary} w-full justify-center`}>
+                <Save className="w-4 h-4" /> {saveMut.isPending ? 'Saving...' : 'Save Shop Profile'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
-      {canEdit && (
-        <button type="submit" disabled={saveMut.isPending} className={btnPrimary}>
-          <Save className="w-4 h-4" /> {saveMut.isPending ? 'Saving...' : 'Save Shop Profile'}
-        </button>
-      )}
+
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-[#e6e8ee] dark:border-gray-700 p-5 space-y-4 shadow-xs">
+        <h2 className="text-sm font-bold text-gray-900 dark:text-white border-b border-gray-100 dark:border-gray-700 pb-2">
+          Invoice footer and policy
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-semibold mb-1">Invoice Footer</label>
+            <textarea rows={3} disabled={!canEdit} value={form.invoice_footer} onChange={(e) => setForm({ ...form, invoice_footer: e.target.value })} className={inputCls} />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Return Policy</label>
+            <textarea rows={3} disabled={!canEdit} value={form.return_policy} onChange={(e) => setForm({ ...form, return_policy: e.target.value })} className={inputCls} />
+          </div>
+        </div>
+      </div>
     </form>
   );
 }

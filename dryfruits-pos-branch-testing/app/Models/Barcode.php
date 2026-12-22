@@ -11,7 +11,7 @@ final class Barcode
     public static function all(PDO $pdo): array
     {
         return $pdo->query(
-            'SELECT \'product\' AS scope, p.id AS target_id, p.id AS product_id,
+            'SELECT \'product\' AS scope, p.id AS target_id, p.id AS product_id, p.base_unit_id AS unit_id,
                     p.name, p.sku, \'Base\' AS unit_name, u.symbol AS unit_symbol,
                     p.barcode, p.status, p.retail_price,
                     COALESCE((SELECT tr.gst_percent FROM tax_rates tr
@@ -28,7 +28,7 @@ final class Barcode
 
              UNION ALL
 
-             SELECT \'unit\' AS scope, pu.id AS target_id, p.id AS product_id,
+             SELECT \'unit\' AS scope, pu.id AS target_id, p.id AS product_id, pu.unit_id AS unit_id,
                     p.name, p.sku, u.name AS unit_name, u.symbol AS unit_symbol,
                     pu.barcode, pu.status, pu.selling_price AS retail_price,
                     COALESCE((SELECT tr.gst_percent FROM tax_rates tr
@@ -56,16 +56,20 @@ final class Barcode
      */
     public static function managementRows(PDO $pdo): array
     {
-        return $pdo->query(
-            'SELECT \'product\' AS scope, p.id AS target_id, p.id AS product_id,
-                    p.name, p.sku, \'Base\' AS unit_name, u.symbol AS unit_symbol,
+        $rows = $pdo->query(
+            'SELECT \'product\' AS scope, p.id AS target_id, p.id AS product_id, p.base_unit_id AS unit_id,
+                    p.name, p.sku, \'Base\' AS unit_name, u.symbol AS unit_symbol, u.symbol AS base_unit_symbol,
+                    1.000000 AS conversion_factor,
                     p.barcode, p.status, p.retail_price,
                     COALESCE((SELECT tr.gst_percent FROM tax_rates tr
                               WHERE tr.hsn_code = p.hsn_code AND tr.status = 1
                               ORDER BY tr.effective_from DESC, tr.id DESC LIMIT 1), p.gst_percent) AS gst_percent,
                     p.label_discount_percent,
                     p.best_before, c.label_discount_percent AS category_discount_percent,
-                    s.shop_name AS company_name
+                    s.shop_name AS company_name,
+                    COALESCE((SELECT SUM(sb.quantity) FROM stock_batches sb
+                              WHERE sb.product_id = p.id AND sb.pack_unit_id IS NULL
+                                AND sb.quantity > 0 AND sb.status <> \'damaged\'), 0) AS bulk_qty
              FROM products p
              JOIN units u ON u.id = p.base_unit_id
              LEFT JOIN categories c ON c.id = p.category_id
@@ -74,24 +78,52 @@ final class Barcode
 
              UNION ALL
 
-             SELECT \'unit\' AS scope, pu.id AS target_id, p.id AS product_id,
-                    p.name, p.sku, u.name AS unit_name, u.symbol AS unit_symbol,
+             SELECT \'unit\' AS scope, pu.id AS target_id, p.id AS product_id, pu.unit_id AS unit_id,
+                    p.name, p.sku, u.name AS unit_name, u.symbol AS unit_symbol, bu.symbol AS base_unit_symbol,
+                    pu.conversion_factor AS conversion_factor,
                     pu.barcode, pu.status, pu.selling_price AS retail_price,
                     COALESCE((SELECT tr.gst_percent FROM tax_rates tr
                               WHERE tr.hsn_code = p.hsn_code AND tr.status = 1
                               ORDER BY tr.effective_from DESC, tr.id DESC LIMIT 1), p.gst_percent) AS gst_percent,
                     p.label_discount_percent, p.best_before,
                     c.label_discount_percent AS category_discount_percent,
-                    s.shop_name AS company_name
+                    s.shop_name AS company_name,
+                    COALESCE((SELECT SUM(sb.quantity) FROM stock_batches sb
+                              WHERE sb.product_id = p.id AND sb.pack_unit_id IS NULL
+                                AND sb.quantity > 0 AND sb.status <> \'damaged\'), 0) AS bulk_qty
              FROM product_units pu
              JOIN products p ON p.id = pu.product_id
              JOIN units u ON u.id = pu.unit_id
+             JOIN units bu ON bu.id = p.base_unit_id
              LEFT JOIN categories c ON c.id = p.category_id
              LEFT JOIN shop_settings s ON s.id = 1
              WHERE pu.is_base = 0
 
              ORDER BY name, scope, unit_name'
         )->fetchAll();
+
+        $packedCounts = Stock::packedPackageCounts($pdo);
+        foreach ($rows as &$row) {
+            $prodId = (int) ($row['product_id'] ?? 0);
+            $unitId = (int) ($row['unit_id'] ?? 0);
+            if (($row['scope'] ?? '') === 'unit') {
+                $packedInfo = $packedCounts[$prodId][$unitId] ?? null;
+                $row['packed_count'] = $packedInfo ? (float) ($packedInfo['package_count'] ?? 0) : 0.0;
+                $row['packed_base_qty'] = $packedInfo ? (float) ($packedInfo['base_quantity'] ?? 0) : 0.0;
+            } else {
+                $totalPackedBase = 0.0;
+                foreach ($packedCounts[$prodId] ?? [] as $pRow) {
+                    $totalPackedBase += (float) ($pRow['base_quantity'] ?? 0);
+                }
+                $row['packed_count'] = 0.0;
+                $row['packed_base_qty'] = round($totalPackedBase, 4);
+            }
+            $row['bulk_qty'] = round((float) ($row['bulk_qty'] ?? 0), 4);
+            $row['conversion_factor'] = round(max(0.000001, (float) ($row['conversion_factor'] ?? 1)), 6);
+        }
+        unset($row);
+
+        return $rows;
     }
 
     /** @return array<int,array<string,mixed>> */

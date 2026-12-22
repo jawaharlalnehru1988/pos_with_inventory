@@ -27,7 +27,13 @@ final class AuthApiController extends ApiController
         }
 
         $pdo = Database::connect();
-        $shop = $pdo->query('SELECT shop_name, gstin, phone, address FROM shop_settings WHERE id = 1')->fetch() ?: [];
+        $shop = $pdo->query('SELECT shop_name, gstin, phone, address, logo_path FROM shop_settings WHERE id = 1')->fetch() ?: [];
+        if (!empty($shop['logo_path'])) {
+            $logoFile = dirname(__DIR__, 3) . '/public/assets/' . ltrim((string) $shop['logo_path'], '/');
+            if (!is_file($logoFile)) {
+                $shop['logo_path'] = null;
+            }
+        }
 
         if (!Auth::check()) {
             $this->jsonResponse([

@@ -221,7 +221,7 @@ export function ProductsPage() {
                         <div className="flex items-center gap-2.5">
                           {row.image_path ? (
                             <img
-                              src={`${ASSET_ORIGIN}/${row.image_path.replace(/^\/+/, '')}`}
+                              src={`${ASSET_ORIGIN}/assets/${row.image_path.replace(/^\/+/, '').replace(/^assets\//, '')}`}
                               alt=""
                               className="w-9 h-9 rounded object-cover shrink-0"
                             />

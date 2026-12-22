@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Eraser, Info, Plus, Printer, Settings, Sparkles, X } from 'lucide-react';
+import { Eraser, Info, PackageCheck, Plus, Printer, Settings, Sparkles, X } from 'lucide-react';
 import { api, ApiError, getCsrfToken } from '@/lib/api';
 import {
   compareValues,
@@ -15,10 +15,16 @@ interface BarcodeRow {
   scope: 'product' | 'unit';
   target_id: number;
   product_id?: number;
+  unit_id?: number;
   name: string;
   sku?: string | null;
   unit_name: string;
   unit_symbol?: string | null;
+  base_unit_symbol?: string | null;
+  conversion_factor?: number;
+  bulk_qty?: number;
+  packed_count?: number;
+  packed_base_qty?: number;
   barcode?: string | null;
   gst_percent?: number;
   retail_price: number;
@@ -26,6 +32,12 @@ interface BarcodeRow {
 }
 
 const LEGACY_ORIGIN = import.meta.env.DEV ? 'http://localhost:8088' : '';
+
+function fmtQty(value: number | string | null | undefined, maxDec = 3): string {
+  const num = Number(value ?? 0);
+  if (!Number.isFinite(num)) return '0';
+  return num.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: maxDec });
+}
 
 function rsMoney(value: number | string | null | undefined): string {
   const num = Number(value ?? 0);
@@ -60,6 +72,7 @@ export function BarcodesPage() {
           default_copies: number;
           can_create: boolean;
           can_print: boolean;
+          can_pack?: boolean;
         };
       }>('/api/v1/barcodes'),
   });
@@ -71,6 +84,7 @@ export function BarcodesPage() {
   const gstInclusive = data?.data.gst_inclusive ?? false;
   const defaultCopies = data?.data.default_copies ?? 1;
   const canCreate = data?.data.can_create ?? false;
+  const canPack = data?.data.can_pack ?? true;
 
   useEffect(() => {
     setBulkCopies(defaultCopies);
@@ -116,6 +130,84 @@ export function BarcodesPage() {
     onError: (e) =>
       setFeedback({ type: 'err', text: e instanceof ApiError ? e.message : 'Barcode could not be cleared.' }),
   });
+
+  const submitPrintForm = (itemsToPrint: Array<{ key: string; copies: number }>) => {
+    if (itemsToPrint.length === 0) return;
+    const form = document.createElement('form');
+    form.method = 'post';
+    form.action = `${LEGACY_ORIGIN}/barcodes/print?autoprint=1`;
+    form.target = '_blank';
+
+    const csrfToken =
+      getCsrfToken() ||
+      document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ||
+      '';
+    if (csrfToken) {
+      const csrf = document.createElement('input');
+      csrf.type = 'hidden';
+      csrf.name = 'csrf_token';
+      csrf.value = csrfToken;
+      form.appendChild(csrf);
+    }
+
+    for (const item of itemsToPrint) {
+      const idInput = document.createElement('input');
+      idInput.type = 'hidden';
+      idInput.name = 'ids[]';
+      idInput.value = item.key;
+      form.appendChild(idInput);
+
+      const copyInput = document.createElement('input');
+      copyInput.type = 'hidden';
+      copyInput.name = `copies[${item.key}]`;
+      copyInput.value = String(item.copies);
+      form.appendChild(copyInput);
+    }
+
+    document.body.appendChild(form);
+    form.submit();
+    document.body.removeChild(form);
+  };
+
+  const inlinePackMut = useMutation({
+    mutationFn: (payload: {
+      items: Array<{ target: string; quantity: number }>;
+      printAfter?: Array<{ key: string; copies: number }>;
+    }) =>
+      api.post<{ ok: boolean; message: string }>('/api/v1/barcodes/pack', {
+        items: payload.items,
+      }),
+    onSuccess: (res, variables) => {
+      void qc.invalidateQueries({ queryKey: ['barcodes'] });
+      void qc.invalidateQueries({ queryKey: ['stock'] });
+      void qc.invalidateQueries({ queryKey: ['products'] });
+      setFeedback({ type: 'ok', text: res.message });
+      if (variables.printAfter && variables.printAfter.length > 0) {
+        submitPrintForm(variables.printAfter);
+      }
+    },
+    onError: (e) =>
+      setFeedback({
+        type: 'err',
+        text: e instanceof ApiError ? e.message : 'Inline stock packing could not be completed.',
+      }),
+  });
+
+  // Live per-product bulk deduction from checked pack-unit rows (or individual row input)
+  const selectedDeductionByProduct = useMemo(() => {
+    const map: Record<number, number> = {};
+    for (const r of rows) {
+      if (r.scope !== 'unit') continue;
+      const key = `${r.scope}:${r.target_id}`;
+      if (!selectedKeys[key]) continue;
+      const prodId = Number(r.product_id ?? 0);
+      if (!prodId) continue;
+      const copies = Math.max(1, Number(copiesByKey[key] ?? defaultCopies) || 1);
+      const factor = Math.max(0.000001, Number(r.conversion_factor ?? 1));
+      map[prodId] = (map[prodId] ?? 0) + copies * factor;
+    }
+    return map;
+  }, [rows, selectedKeys, copiesByKey, defaultCopies]);
 
   const handleSort = (key: string) => {
     if (sortKey === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -168,7 +260,9 @@ export function BarcodesPage() {
     setCurrentPage(1);
   }, [tableSearch, pageSize]);
 
-  const selectableVisible = paginated.filter((r) => (r.barcode ?? '').trim() !== '');
+  const selectableVisible = paginated.filter(
+    (r) => r.scope === 'unit' || (r.barcode ?? '').trim() !== ''
+  );
   const allVisibleSelected =
     selectableVisible.length > 0 &&
     selectableVisible.every((r) => selectedKeys[`${r.scope}:${r.target_id}`]);
@@ -184,7 +278,7 @@ export function BarcodesPage() {
   };
 
   const handleApplyCopies = () => {
-    const clamped = Math.max(1, Math.min(50, Number(bulkCopies) || 1));
+    const clamped = Math.max(1, Math.min(500, Number(bulkCopies) || 1));
     setBulkCopies(clamped);
     const next: Record<string, number> = {};
     for (const r of rows) {
@@ -194,46 +288,61 @@ export function BarcodesPage() {
   };
 
   const handlePrintSelected = () => {
-    const form = document.createElement('form');
-    form.method = 'post';
-    form.action = `${LEGACY_ORIGIN}/barcodes/print`;
-    form.target = '_blank';
-
-    const csrfToken =
-      getCsrfToken() ||
-      document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ||
-      '';
-    if (csrfToken) {
-      const csrf = document.createElement('input');
-      csrf.type = 'hidden';
-      csrf.name = '_token';
-      csrf.value = csrfToken;
-      form.appendChild(csrf);
-    }
-
     const chosen = rows.filter((r) => {
       const key = `${r.scope}:${r.target_id}`;
       return selectedKeys[key] && (r.barcode ?? '').trim() !== '';
     });
 
-    for (const r of chosen) {
-      const key = `${r.scope}:${r.target_id}`;
-      const idInput = document.createElement('input');
-      idInput.type = 'hidden';
-      idInput.name = 'ids[]';
-      idInput.value = key;
-      form.appendChild(idInput);
-
-      const copyInput = document.createElement('input');
-      copyInput.type = 'hidden';
-      copyInput.name = `copies[${key}]`;
-      copyInput.value = String(copiesByKey[key] ?? defaultCopies);
-      form.appendChild(copyInput);
+    if (chosen.length === 0) {
+      setFeedback({ type: 'err', text: 'Please select at least one barcode row before printing.' });
+      return;
     }
 
-    document.body.appendChild(form);
-    form.submit();
-    document.body.removeChild(form);
+    submitPrintForm(
+      chosen.map((r) => {
+        const key = `${r.scope}:${r.target_id}`;
+        return { key, copies: Math.max(1, Math.min(500, Number(copiesByKey[key] ?? defaultCopies) || 1)) };
+      })
+    );
+  };
+
+  const handlePackAndPrintSelected = () => {
+    const chosen = rows.filter((r) => {
+      const key = `${r.scope}:${r.target_id}`;
+      return selectedKeys[key];
+    });
+
+    if (chosen.length === 0) {
+      setFeedback({ type: 'err', text: 'Please select at least one pack unit row to pack and print.' });
+      return;
+    }
+
+    const packRows = chosen.filter((r) => r.scope === 'unit');
+    if (packRows.length === 0) {
+      setFeedback({
+        type: 'err',
+        text: 'Selected rows are Base units only. Select at least one Pack unit row (e.g., 100g, 250g, 500g) to pack from bulk stock.',
+      });
+      return;
+    }
+
+    const packItems = packRows.map((r) => {
+      const key = `${r.scope}:${r.target_id}`;
+      return {
+        target: key,
+        quantity: Math.max(1, Math.min(500, Number(copiesByKey[key] ?? defaultCopies) || 1)),
+      };
+    });
+
+    const printItems = chosen.map((r) => {
+      const key = `${r.scope}:${r.target_id}`;
+      return {
+        key,
+        copies: Math.max(1, Math.min(500, Number(copiesByKey[key] ?? defaultCopies) || 1)),
+      };
+    });
+
+    inlinePackMut.mutate({ items: packItems, printAfter: printItems });
   };
 
   return (
@@ -318,7 +427,7 @@ export function BarcodesPage() {
             <input
               type="number"
               min={1}
-              max={50}
+              max={500}
               aria-label="Label count for all rows"
               value={bulkCopies}
               onChange={(e) => setBulkCopies(Number(e.target.value))}
@@ -331,6 +440,18 @@ export function BarcodesPage() {
             >
               Apply to all
             </button>
+            {canPack && (
+              <button
+                type="button"
+                disabled={inlinePackMut.isPending}
+                onClick={handlePackAndPrintSelected}
+                className="h-8 px-3 rounded bg-[#198754] hover:bg-[#157347] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                title="Deduct selected pack counts from bulk stock, move into Packed Stock, and print labels"
+              >
+                <PackageCheck className="w-3.5 h-3.5" />
+                {inlinePackMut.isPending ? 'Packing...' : 'Pack & Print selected'}
+              </button>
+            )}
             <button
               type="button"
               onClick={handlePrintSelected}
@@ -365,7 +486,8 @@ export function BarcodesPage() {
                 <SortTh label="Product" sortKey="name" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-3" />
                 <SortTh label="Unit" sortKey="unit_name" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-3" />
                 <SortTh label="Barcode" sortKey="barcode" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-3 min-w-[240px]" />
-                <th className="text-right px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-24">Labels</th>
+                <th className="text-right px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-28">Labels / Packs</th>
+                <th className="text-left px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 min-w-[185px]">Stock &amp; Effect</th>
                 <SortTh label="Scope" sortKey="scope" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-3" />
                 <SortTh label="Price" sortKey="retail_price" activeKey={sortKey} dir={sortDir} onSort={handleSort} align="right" className="px-3" />
                 <SortTh label="Status" sortKey="status" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-3" />
@@ -375,13 +497,13 @@ export function BarcodesPage() {
             <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
               {isLoading ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-gray-400">
+                  <td colSpan={10} className="px-4 py-8 text-center text-gray-400">
                     Loading barcodes...
                   </td>
                 </tr>
               ) : paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-gray-400">
+                  <td colSpan={10} className="px-4 py-8 text-center text-gray-400">
                     No barcode targets found.
                   </td>
                 </tr>
@@ -394,17 +516,37 @@ export function BarcodesPage() {
                   const gstFactor = gstEnabled && !gstInclusive ? 1 + effGst / 100 : 1;
                   const price = Math.round(Number(row.retail_price || 0) * gstFactor * 100) / 100;
 
+                  const prodId = Number(row.product_id ?? row.target_id);
+                  const copies = Math.max(1, Number(copiesByKey[key] ?? defaultCopies) || 1);
+                  const factor = Math.max(0.000001, Number(row.conversion_factor ?? 1));
+                  const bulkQty = Number(row.bulk_qty ?? 0);
+                  const packedCount = Number(row.packed_count ?? 0);
+                  const packedBaseQty = Number(row.packed_base_qty ?? 0);
+                  const baseSym = row.base_unit_symbol || (row.scope === 'product' ? row.unit_symbol : '') || 'kg';
+                  const rowDeduction = row.scope === 'unit' ? Math.round(copies * factor * 10000) / 10000 : 0;
+                  const isRowChecked = Boolean(selectedKeys[key]);
+                  const productCheckedDeduction = selectedDeductionByProduct[prodId] ?? 0;
+                  const projectedBulk =
+                    row.scope === 'unit'
+                      ? Math.round((bulkQty - (isRowChecked ? productCheckedDeduction : rowDeduction)) * 10000) / 10000
+                      : Math.round((bulkQty - productCheckedDeduction) * 10000) / 10000;
+                  const insufficientBulk = row.scope === 'unit' && projectedBulk < -0.0001;
+
                   return (
                     <tr key={key} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
                       <td className="px-3 py-2.5">
                         <input
                           type="checkbox"
-                          disabled={savedBarcode === ''}
-                          checked={Boolean(selectedKeys[key])}
+                          disabled={savedBarcode === '' && row.scope === 'product'}
+                          checked={isRowChecked}
                           onChange={(e) =>
                             setSelectedKeys((prev) => ({ ...prev, [key]: e.target.checked }))
                           }
-                          title={savedBarcode === '' ? 'Assign a barcode before printing' : undefined}
+                          title={
+                            savedBarcode === '' && row.scope === 'product'
+                              ? 'Assign a barcode before printing'
+                              : undefined
+                          }
                         />
                       </td>
                       <td className="px-3 py-2.5">
@@ -467,17 +609,69 @@ export function BarcodesPage() {
                         <input
                           type="number"
                           min={1}
-                          max={50}
-                          disabled={savedBarcode === ''}
+                          max={500}
+                          disabled={savedBarcode === '' && row.scope === 'product'}
                           value={copiesByKey[key] ?? defaultCopies}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            const nextVal = Math.max(1, Math.min(500, Number(e.target.value) || 1));
                             setCopiesByKey((prev) => ({
                               ...prev,
-                              [key]: Math.max(1, Math.min(50, Number(e.target.value) || 1)),
-                            }))
-                          }
-                          className="w-16 h-8 px-2 text-right text-xs rounded border border-[#d1d5db] dark:border-gray-600 bg-white dark:bg-gray-700 disabled:opacity-40"
+                              [key]: nextVal,
+                            }));
+                            // Auto-select pack unit row when user edits its label/pack count
+                            if (row.scope === 'unit') {
+                              setSelectedKeys((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+                            }
+                          }}
+                          className="w-20 h-8 px-2 text-right text-xs rounded border border-[#d1d5db] dark:border-gray-600 bg-white dark:bg-gray-700 disabled:opacity-40"
                         />
+                      </td>
+                      <td className="px-3 py-2 text-[11px] leading-snug">
+                        {row.scope === 'product' ? (
+                          <div>
+                            <div>
+                              <span className="text-gray-500 dark:text-gray-400">Bulk avail:</span>{' '}
+                              <strong className="text-gray-900 dark:text-white">
+                                {fmtQty(bulkQty)} {baseSym}
+                              </strong>
+                            </div>
+                            {productCheckedDeduction > 0 ? (
+                              <div className={projectedBulk < -0.0001 ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-amber-600 dark:text-amber-400 font-medium'}>
+                                Selected: -{fmtQty(productCheckedDeduction)} {baseSym} &rarr;{' '}
+                                <strong>{fmtQty(Math.max(0, projectedBulk))} {baseSym}</strong> left
+                              </div>
+                            ) : (
+                              <div className="text-gray-500 dark:text-gray-400">
+                                Packed stock: {fmtQty(packedBaseQty)} {baseSym}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-gray-500 dark:text-gray-400">
+                                Ready: <strong className="text-emerald-600 dark:text-emerald-400">{fmtQty(packedCount, 2)}</strong> packs
+                              </span>
+                              <span className="text-gray-300 dark:text-gray-600">&middot;</span>
+                              <span className="text-gray-500 dark:text-gray-400">
+                                Bulk: <strong>{fmtQty(bulkQty)} {baseSym}</strong>
+                              </span>
+                            </div>
+                            <div
+                              className={
+                                insufficientBulk
+                                  ? 'text-red-600 dark:text-red-400 font-semibold'
+                                  : isRowChecked
+                                  ? 'text-emerald-700 dark:text-emerald-300 font-medium'
+                                  : 'text-gray-500 dark:text-gray-400'
+                              }
+                            >
+                              {copies} &times; {row.unit_symbol || row.unit_name} ={' '}
+                              <strong>-{fmtQty(rowDeduction)} {baseSym}</strong> &rarr;{' '}
+                              <strong>{fmtQty(projectedBulk)} {baseSym}</strong> left
+                            </div>
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         {row.scope === 'product' ? 'Base' : 'Pack unit'}
@@ -494,22 +688,43 @@ export function BarcodesPage() {
                           {Number(row.status) === 1 ? 'Active' : 'Inactive'}
                         </span>
                       </td>
-                      <td className="px-4 py-2.5 text-right">
-                        {savedBarcode !== '' && canCreate && (
-                          <button
-                            type="button"
-                            disabled={clearMut.isPending}
-                            onClick={() => {
-                              if (window.confirm(`Clear barcode ${savedBarcode}?`)) {
-                                clearMut.mutate({ scope: row.scope, target_id: row.target_id });
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {canPack && row.scope === 'unit' && (
+                            <button
+                              type="button"
+                              disabled={inlinePackMut.isPending || insufficientBulk}
+                              onClick={() =>
+                                inlinePackMut.mutate({
+                                  items: [{ target: key, quantity: copies }],
+                                })
                               }
-                            }}
-                            className="p-1.5 rounded border border-[#dc3545] text-[#dc3545] hover:bg-red-50 cursor-pointer disabled:opacity-50"
-                            title="Clear barcode"
-                          >
-                            <Eraser className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+                              className="px-2 py-1 rounded border border-[#198754] text-[#198754] hover:bg-emerald-50 dark:hover:bg-emerald-950/30 inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer disabled:opacity-40"
+                              title={
+                                insufficientBulk
+                                  ? `Insufficient bulk stock (needs ${fmtQty(rowDeduction)} ${baseSym}, available ${fmtQty(bulkQty)} ${baseSym})`
+                                  : `Inline pack ${copies} × ${row.unit_symbol || row.unit_name} (-${fmtQty(rowDeduction)} ${baseSym} from bulk stock)`
+                              }
+                            >
+                              <PackageCheck className="w-3.5 h-3.5" /> Pack
+                            </button>
+                          )}
+                          {savedBarcode !== '' && canCreate && (
+                            <button
+                              type="button"
+                              disabled={clearMut.isPending}
+                              onClick={() => {
+                                if (window.confirm(`Clear barcode ${savedBarcode}?`)) {
+                                  clearMut.mutate({ scope: row.scope, target_id: row.target_id });
+                                }
+                              }}
+                              className="p-1.5 rounded border border-[#dc3545] text-[#dc3545] hover:bg-red-50 cursor-pointer disabled:opacity-50"
+                              title="Clear barcode"
+                            >
+                              <Eraser className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );

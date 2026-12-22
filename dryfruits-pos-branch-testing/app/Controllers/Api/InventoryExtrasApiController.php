@@ -13,8 +13,10 @@ use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseReturn;
 use App\Models\Stock;
+use App\Services\UnitConversionService;
 use PDOException;
 use RuntimeException;
+use Throwable;
 
 final class InventoryExtrasApiController extends ApiController
 {
@@ -46,6 +48,7 @@ final class InventoryExtrasApiController extends ApiController
                 'settings' => $settings,
                 'can_create' => Auth::hasPermission($pdo, 'barcodes.create'),
                 'can_print' => Auth::hasPermission($pdo, 'barcodes.print'),
+                'can_pack' => Auth::hasPermission($pdo, 'stock.transfer'),
             ],
         ]);
     }
@@ -150,6 +153,165 @@ final class InventoryExtrasApiController extends ApiController
             'message' => $count > 0 ? "Assigned {$count} missing barcode(s)." : 'All product and pack units already have barcodes.',
             'assigned' => $count,
         ]);
+    }
+
+    public function packInline(Request $request): void
+    {
+        $this->verifyApiCsrf();
+        $pdo = $this->db();
+        $this->requireApiPermission($pdo, 'stock.transfer');
+
+        $body = $this->jsonBody();
+        $rawItems = is_array($body['items'] ?? null) ? $body['items'] : [];
+        if ($rawItems === [] && isset($body['target'])) {
+            $rawItems = [[
+                'target' => $body['target'],
+                'quantity' => $body['quantity'] ?? 0,
+            ]];
+        }
+        if ($rawItems === []) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Select at least one pack unit row to pack.'], 422);
+        }
+
+        $itemsByLocation = [];
+        $summaryParts = [];
+
+        foreach ($rawItems as $idx => $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $target = trim((string) ($entry['target'] ?? ''));
+            $qty = round((float) ($entry['quantity'] ?? 0), 4);
+            if ($qty <= 0) {
+                $this->jsonResponse(['ok' => false, 'message' => 'Pack count must be greater than zero.'], 422);
+            }
+
+            $parts = explode(':', $target, 2);
+            if (count($parts) !== 2 || $parts[0] !== 'unit' || (int) $parts[1] < 1) {
+                $this->jsonResponse([
+                    'ok' => false,
+                    'message' => 'Only pack unit rows (e.g., 100g, 250g, 500g) can be packed from bulk stock.',
+                ], 422);
+            }
+
+            $unitTargetId = (int) $parts[1];
+            $unitRow = Barcode::unitTarget($pdo, $unitTargetId);
+            if (!$unitRow) {
+                $this->jsonResponse(['ok' => false, 'message' => 'Selected pack unit was not found.'], 404);
+            }
+
+            $productId = (int) $unitRow['product_id'];
+            $unitId = (int) $unitRow['unit_id'];
+            $productName = (string) $unitRow['product_name'];
+            $unitName = (string) ($unitRow['unit_symbol'] ?: $unitRow['unit_name']);
+
+            // Auto-assign barcode if missing so label printing works right away
+            if (trim((string) ($unitRow['barcode'] ?? '')) === '' && Auth::hasPermission($pdo, 'barcodes.create')) {
+                Barcode::assignMissingUnitBarcodes($pdo, $productId);
+            }
+
+            $resolved = UnitConversionService::resolve($pdo, $productId, $unitId);
+            if ((int) ($resolved['unit_id'] ?? 0) !== $unitId || (int) ($resolved['is_base'] ?? 0) === 1) {
+                $this->jsonResponse([
+                    'ok' => false,
+                    'message' => "{$productName} ({$unitName}) is a base unit and cannot be packed.",
+                ], 422);
+            }
+            $factor = max(0.000001, (float) $resolved['conversion_factor']);
+            $neededBase = round($qty * $factor, 4);
+
+            // Find the bulk location holding sufficient stock (preferring Main Store)
+            $locStmt = $pdo->prepare(
+                'SELECT location, SUM(quantity) AS avail
+                 FROM stock_batches
+                 WHERE product_id = ? AND pack_unit_id IS NULL AND quantity > 0 AND status <> \'damaged\'
+                 GROUP BY location
+                 ORDER BY CASE WHEN LOWER(TRIM(location)) = LOWER(TRIM(?)) THEN 0 ELSE 1 END, avail DESC'
+            );
+            $locStmt->execute([$productId, Stock::BULK_LOCATION]);
+            $locRows = $locStmt->fetchAll();
+
+            if ($locRows === []) {
+                $this->jsonResponse([
+                    'ok' => false,
+                    'message' => "No bulk purchase stock is available for {$productName}.",
+                ], 422);
+            }
+
+            $chosenLocation = '';
+            $totalBulkAvail = 0.0;
+            foreach ($locRows as $lr) {
+                $avail = round((float) $lr['avail'], 4);
+                $totalBulkAvail += $avail;
+                if ($chosenLocation === '' && $avail + 0.0001 >= $neededBase) {
+                    $chosenLocation = (string) $lr['location'];
+                }
+            }
+
+            $baseSymStmt = $pdo->prepare('SELECT u.symbol FROM products p JOIN units u ON u.id = p.base_unit_id WHERE p.id = ?');
+            $baseSymStmt->execute([$productId]);
+            $baseSym = (string) ($baseSymStmt->fetchColumn() ?: 'kg');
+
+            if ($chosenLocation === '') {
+                $this->jsonResponse([
+                    'ok' => false,
+                    'message' => sprintf(
+                        'Insufficient bulk stock for %s (%s): needs %s %s, available %s %s.',
+                        $productName,
+                        $unitName,
+                        rtrim(rtrim(number_format($neededBase, 4, '.', ''), '0'), '.'),
+                        $baseSym,
+                        rtrim(rtrim(number_format($totalBulkAvail, 4, '.', ''), '0'), '.'),
+                        $baseSym
+                    ),
+                ], 422);
+            }
+
+            $itemsByLocation[$chosenLocation][] = [
+                'product_id' => $productId,
+                'unit_id' => $unitId,
+                'conversion_factor' => $factor,
+                'batch_id' => null,
+                'quantity' => $qty,
+            ];
+            $cleanQty = rtrim(rtrim(number_format($qty, 2, '.', ''), '0'), '.');
+            $cleanBase = rtrim(rtrim(number_format($neededBase, 4, '.', ''), '0'), '.');
+            $summaryParts[] = "{$cleanQty} × {$productName} ({$unitName}) [-{$cleanBase} {$baseSym}]";
+        }
+
+        try {
+            $transferIds = [];
+            foreach ($itemsByLocation as $fromLocation => $locItems) {
+                $header = [
+                    'from_location' => $fromLocation,
+                    'to_location' => Stock::PACKED_LOCATION,
+                    'transfer_date' => date('Y-m-d'),
+                    'transfer_type' => 'packing',
+                    'notes' => 'Inline packed from Barcode Management',
+                ];
+                $newId = Stock::transfer($pdo, $header, $locItems, Auth::id());
+                $transferIds[] = $newId;
+                AuditLog::log(
+                    $pdo,
+                    Auth::id(),
+                    'create',
+                    'stock',
+                    'stock_packing:' . $newId,
+                    'Inline packed from Barcode Management: ' . implode(', ', $summaryParts)
+                );
+            }
+
+            $this->jsonResponse([
+                'ok' => true,
+                'message' => 'Packed successfully: ' . implode(', ', $summaryParts) . '.',
+                'transfer_ids' => $transferIds,
+            ]);
+        } catch (Throwable $e) {
+            $this->jsonResponse([
+                'ok' => false,
+                'message' => 'Inline packing failed: ' . $e->getMessage(),
+            ], 422);
+        }
     }
 
     public function transfers(Request $request): void

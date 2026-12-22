@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Barcode,
@@ -13,7 +13,10 @@ import {
   ChevronRight,
   Clock,
   CreditCard,
+  Download,
+  ExternalLink,
   Info,
+  MessageCircle,
   Plus,
   PlusCircle,
   Printer,
@@ -341,10 +344,18 @@ function ProductCombobox({
 
 export function PosPage() {
   const queryClient = useQueryClient();
+  const params = useParams<{ id: string }>();
+  const editSaleId = Number(params.id || 0);
+  const isEdit = editSaleId > 0;
   const [searchParams, setSearchParams] = useSearchParams();
   const resumeId = Number(searchParams.get('resume') || 0);
+  const loadSaleId = isEdit ? editSaleId : resumeId;
   const barcodeRef = useRef<HTMLInputElement>(null);
+  const billIframeRef = useRef<HTMLIFrameElement>(null);
   const [resumedSaleId, setResumedSaleId] = useState<number>(0);
+  const [editingInvoiceNo, setEditingInvoiceNo] = useState<string>('');
+  const [showBillModal, setShowBillModal] = useState(false);
+  const [waStatus, setWaStatus] = useState<{ message: string; waUrl?: string; pdfDownloadUrl?: string } | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['pos', 'init'],
@@ -386,13 +397,16 @@ export function PosPage() {
   const [completedSale, setCompletedSale] = useState<{
     sale_id: number;
     invoice_no: string;
+    customer_name?: string;
+    customer_phone?: string;
     grand_total: number;
     hold: boolean;
+    edited?: boolean;
     print_url: string;
   } | null>(null);
 
   useEffect(() => {
-    if (!resumeId || !init || resumedSaleId === resumeId) return;
+    if (!loadSaleId || !init || resumedSaleId === loadSaleId) return;
     let cancelled = false;
     api
       .get<{
@@ -400,13 +414,17 @@ export function PosPage() {
         data: {
           sale: {
             id: number;
+            invoice_no?: string;
             sale_type?: string;
+            sale_date?: string;
             customer_id?: number;
             customer_name?: string;
             customer_phone?: string;
+            customer_state_code?: string;
             notes?: string;
             discount_amount?: number;
             gst_applicable?: number;
+            payment_status?: string;
           };
           items: Array<{
             product_id: number;
@@ -418,19 +436,49 @@ export function PosPage() {
             gst_percent?: number;
             price_inclusive?: number;
           }>;
+          payments?: Array<{
+            payment_method: string;
+            account_id?: number;
+            amount: number;
+          }>;
         };
-      }>(`/api/v1/sales/${resumeId}`)
+      }>(`/api/v1/sales/${loadSaleId}`)
       .then((res) => {
         if (cancelled || !res.data?.sale) return;
         const s = res.data.sale;
         setResumedSaleId(s.id);
+        setEditingInvoiceNo(s.invoice_no || '');
         setSaleType(s.sale_type === 'wholesale' ? 'wholesale' : 'retail');
         setGstApplicable(s.gst_applicable !== 0);
         setCustomerId(Number(s.customer_id || 0));
         setCustomerName(s.customer_name || '');
         setCustomerPhone(s.customer_phone || '');
+        if (s.customer_state_code) {
+          setCustomerState(s.customer_state_code);
+        }
+        if (s.sale_date) {
+          setSaleDate(s.sale_date.replace(' ', 'T').slice(0, 16));
+        }
         setNotes(s.notes || '');
         setBillDiscount(String(s.discount_amount ?? 0));
+        if (isEdit) {
+          const validPayments = (res.data.payments ?? []).filter(
+            (pm) => ['cash', 'upi', 'card'].includes(pm.payment_method) && Number(pm.amount) > 0
+          );
+          if (validPayments.length > 0) {
+            setPayLater(false);
+            setPayments(
+              validPayments.map((pm) => ({
+                payment_method: pm.payment_method,
+                account_id: Number(pm.account_id || 1),
+                amount: String(pm.amount),
+              }))
+            );
+            setPaymentManual(true);
+          } else if (s.payment_status === 'unpaid') {
+            setPayLater(true);
+          }
+        }
         if (res.data.items?.length) {
           setRows(
             res.data.items.map((it, idx) => {
@@ -455,12 +503,12 @@ export function PosPage() {
         }
       })
       .catch(() => {
-        if (!cancelled) setError('Could not load held bill.');
+        if (!cancelled) setError(isEdit ? 'Could not load sale bill for editing.' : 'Could not load held bill.');
       });
     return () => {
       cancelled = true;
     };
-  }, [resumeId, init, resumedSaleId, products]);
+  }, [loadSaleId, isEdit, init, resumedSaleId, products]);
 
   const matchingCustomers = useMemo(() => {
     const q = customerName.trim().toLowerCase();
@@ -638,9 +686,19 @@ export function PosPage() {
       api.post<{
         ok: boolean;
         message: string;
-        data: { sale_id: number; invoice_no: string; grand_total: number; hold: boolean; print_url: string };
+        data: {
+          sale_id: number;
+          invoice_no: string;
+          customer_name?: string;
+          customer_phone?: string;
+          grand_total: number;
+          hold: boolean;
+          edited?: boolean;
+          print_url: string;
+        };
       }>('/api/v1/pos/sales', {
-        sale_id: resumedSaleId,
+        sale_id: isEdit ? 0 : resumedSaleId,
+        edit_sale_id: isEdit ? editSaleId : 0,
         sale_type: saleType,
         gst_applicable: gstApplicable ? '1' : '0',
         customer_id: customerId,
@@ -649,7 +707,7 @@ export function PosPage() {
         sale_date: saleDate.replace('T', ' ') + ':00',
         bill_discount: billDiscount,
         notes,
-        hold,
+        hold: isEdit ? false : hold,
         pay_later: payLater,
         items: activeItems.map((i) => ({
           product_id: i.product_id,
@@ -669,18 +727,30 @@ export function PosPage() {
             })),
       }),
     onSuccess: (res) => {
+      setError('');
+      setWaStatus(null);
       setCompletedSale(res.data);
-      setRows([blankRow()]);
-      setBillDiscount('0');
-      setNotes('');
-      setCashReceived('');
-      setPaymentManual(false);
-      setPayLater(false);
-      if (resumedSaleId) {
-        setResumedSaleId(0);
-        setSearchParams({}, { replace: true });
+      if (!res.data.hold) {
+        setShowBillModal(true);
+      }
+      if (!isEdit) {
+        setRows([blankRow()]);
+        setCustomerId(0);
+        setCustomerName('');
+        setCustomerPhone('');
+        setCustomerState('');
+        setBillDiscount('0');
+        setNotes('');
+        setCashReceived('');
+        setPaymentManual(false);
+        setPayLater(false);
+        if (resumedSaleId) {
+          setResumedSaleId(0);
+          setSearchParams({}, { replace: true });
+        }
       }
       void queryClient.invalidateQueries({ queryKey: ['pos', 'init'] });
+      void queryClient.invalidateQueries({ queryKey: ['sales'] });
       void queryClient.invalidateQueries({ queryKey: ['hold-bills'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       void queryClient.invalidateQueries({ queryKey: ['products'] });
@@ -688,6 +758,28 @@ export function PosPage() {
     },
     onError: (err) => {
       setError(err instanceof ApiError ? err.message : 'Could not save bill.');
+    },
+  });
+
+  const whatsappSaleMutation = useMutation({
+    mutationFn: (saleId: number) =>
+      api.post<{ ok: boolean; mode?: 'cloud' | 'web'; wa_url?: string; pdf_download_url?: string; message?: string }>(
+        `/api/v1/sales/${saleId}/whatsapp`
+      ),
+    onSuccess: (res) => {
+      if (res.mode === 'web' && res.wa_url) {
+        window.open(res.wa_url, '_blank', 'noopener,noreferrer');
+      }
+      setWaStatus({
+        message: res.message || 'WhatsApp bill ready.',
+        waUrl: res.mode === 'web' ? res.wa_url : undefined,
+        pdfDownloadUrl: res.pdf_download_url,
+      });
+    },
+    onError: (err) => {
+      setWaStatus({
+        message: err instanceof ApiError ? err.message : 'Could not send WhatsApp bill.',
+      });
     },
   });
 
@@ -709,21 +801,33 @@ export function PosPage() {
           <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300 text-sm font-semibold">
             <CheckCircle2 className="w-5 h-5 shrink-0" />
             <span>
-              {completedSale.hold ? 'Bill held' : 'Sale completed'}:{' '}
+              {completedSale.edited ? 'Sale updated' : completedSale.hold ? 'Bill held' : 'Sale completed'}:{' '}
               <strong>{completedSale.invoice_no}</strong> ({formatMoney(completedSale.grand_total)})
             </span>
           </div>
-          {!completedSale.hold && (
-            <a
-              href={`${LEGACY_ORIGIN}/sales/${completedSale.sale_id}/print`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              Print Invoice
-            </a>
-          )}
+          <div className="flex items-center gap-2">
+            {completedSale.edited && (
+              <Link
+                to="/sales"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-xs font-semibold"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Back to Sales History
+              </Link>
+            )}
+            {!completedSale.hold && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowBillModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  View / Print Bill
+                </button>
+              </>
+            )}
+          </div>
         </div>
       )}
 
@@ -755,7 +859,7 @@ export function PosPage() {
             </span>
             <div className="min-w-0">
               <strong className="block text-[16px] font-bold text-gray-900 dark:text-white leading-tight">
-                Sale Bill
+                {isEdit ? 'Edit Sale Bill' : 'Sale Bill'}
               </strong>
               <small className="block text-[11px] uppercase tracking-wider text-gray-500 dark:text-gray-400">
                 {saleType === 'wholesale' ? 'WHOLESALE SALE' : 'RETAIL SALE'}
@@ -766,10 +870,10 @@ export function PosPage() {
           {/* Center: Bill Number */}
           <div className="text-left md:text-center whitespace-nowrap">
             <small className="block text-[11px] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">
-              SALE BILL
+              {isEdit ? 'EDITING INVOICE' : 'SALE BILL'}
             </small>
             <strong className="block text-[19px] font-bold text-[#8a4b18] dark:text-[#f6d365] tracking-tight">
-              # {init?.bill_number_preview || 'INV/NEW'}
+              # {(isEdit && editingInvoiceNo) || init?.bill_number_preview || 'INV/NEW'}
             </strong>
           </div>
 
@@ -1473,21 +1577,131 @@ export function PosPage() {
                 className="w-full py-3 px-4 rounded-lg bg-[#8a4b18] hover:bg-[#693813] disabled:opacity-50 text-white text-base font-bold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer"
               >
                 <Check className="w-5 h-5" />
-                {saveSaleMutation.isPending ? 'Saving...' : 'Complete Sale'}
+                {saveSaleMutation.isPending ? 'Saving...' : isEdit ? 'Update Sale' : 'Complete Sale'}
               </button>
-              <button
-                type="button"
-                disabled={activeItems.length === 0 || saveSaleMutation.isPending}
-                onClick={() => saveSaleMutation.mutate(true)}
-                className="w-full py-2.5 px-4 rounded-lg border border-[#d1d5db] dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 text-gray-800 dark:text-gray-100 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Clock className="w-4 h-4" />
-                Hold Bill
-              </button>
+              {!isEdit && (
+                <button
+                  type="button"
+                  disabled={activeItems.length === 0 || saveSaleMutation.isPending}
+                  onClick={() => saveSaleMutation.mutate(true)}
+                  className="w-full py-2.5 px-4 rounded-lg border border-[#d1d5db] dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 text-gray-800 dark:text-gray-100 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Clock className="w-4 h-4" />
+                  Hold Bill
+                </button>
+              )}
             </div>
           </div>
         </div>
       </div>
+
+      {/* Auto-Generated POS Bill Preview Modal */}
+      {showBillModal && completedSale && !completedSale.hold && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-2xl bg-white dark:bg-gray-800 rounded-xl shadow-2xl border border-[#e6e8ee] dark:border-gray-700 overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="px-4 py-3 border-b border-[#e6e8ee] dark:border-gray-700 flex flex-wrap items-center justify-between gap-2 bg-emerald-50/70 dark:bg-emerald-950/30">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300 font-bold text-sm">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>
+                    POS Bill Generated — {completedSale.invoice_no}
+                  </span>
+                </div>
+                <div className="text-xs text-gray-600 dark:text-gray-300 mt-0.5">
+                  Customer: <strong>{completedSale.customer_name || 'Cash Sales'}</strong>
+                  {completedSale.customer_phone ? (
+                    <>
+                      {' · '}Phone: <strong>{completedSale.customer_phone}</strong>
+                    </>
+                  ) : null}
+                  {' · '}Total: <strong>{formatMoney(completedSale.grand_total)}</strong>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      billIframeRef.current?.contentWindow?.focus();
+                      billIframeRef.current?.contentWindow?.print();
+                    } catch {
+                      window.open(`${LEGACY_ORIGIN}/sales/${completedSale.sale_id}/print`, '_blank', 'noopener,noreferrer');
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#8a4b18] hover:bg-[#693813] text-white text-xs font-semibold cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" /> Print Bill
+                </button>
+                <button
+                  type="button"
+                  disabled={whatsappSaleMutation.isPending}
+                  onClick={() => whatsappSaleMutation.mutate(completedSale.sale_id)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" /> WhatsApp PDF
+                </button>
+                <a
+                  href={`${LEGACY_ORIGIN}/sales/${completedSale.sale_id}/pdf?download=1`}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#d1d5db] dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 text-xs font-semibold"
+                  title="Download PDF Bill"
+                >
+                  <Download className="w-3.5 h-3.5" /> PDF
+                </a>
+                <a
+                  href={`${LEGACY_ORIGIN}/sales/${completedSale.sale_id}/print`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#d1d5db] dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 text-xs font-semibold"
+                  title="Open print bill in new tab"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setShowBillModal(false)}
+                  className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer"
+                  aria-label="Close bill preview"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            {waStatus && (
+              <div className="px-4 py-2 text-xs bg-emerald-50 dark:bg-emerald-900/20 text-emerald-800 dark:text-emerald-300 border-b border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-2">
+                <span>{waStatus.message}</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {waStatus.pdfDownloadUrl && (
+                    <a
+                      href={waStatus.pdfDownloadUrl}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 font-semibold"
+                    >
+                      <Download className="w-3 h-3" /> Download PDF
+                    </a>
+                  )}
+                  {waStatus.waUrl && (
+                    <a
+                      href={waStatus.waUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                    >
+                      <MessageCircle className="w-3 h-3" /> Open WhatsApp
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+            <div className="flex-1 bg-white overflow-hidden">
+              <iframe
+                ref={billIframeRef}
+                title={`POS Bill ${completedSale.invoice_no}`}
+                src={`${LEGACY_ORIGIN}/sales/${completedSale.sale_id}/print?embed=1`}
+                className="w-full h-[65vh] border-0 bg-white"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

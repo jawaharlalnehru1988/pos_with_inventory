@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, PackageCheck, Plus, X } from 'lucide-react';
-import { api, ApiError } from '@/lib/api';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { AlertTriangle, ArrowLeft, PackageCheck, Plus, Printer, X } from 'lucide-react';
+import { api, ApiError, getCsrfToken } from '@/lib/api';
 import { StockTabs } from '@/components/StockTabs';
 
 interface PackingProductUnit {
@@ -42,6 +42,8 @@ const emptyRow = (): PackingRowDraft => ({
   batch_id: '',
 });
 
+const LEGACY_ORIGIN = import.meta.env.DEV ? 'http://localhost:8088' : '';
+
 function num(v: string | number | undefined): number {
   const n = parseFloat(String(v ?? '0'));
   return Number.isFinite(n) ? n : 0;
@@ -51,15 +53,32 @@ export function StockPackingFormPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const editId = id ? Number(id) : 0;
   const isEdit = editId > 0;
+
+  const prefillProductId = searchParams.get('product_id') || '';
+  const prefillUnitId = searchParams.get('unit_id') || '';
+  const prefillQty = searchParams.get('qty') || '';
+  const prefillBarcodeTarget = searchParams.get('barcode_target') || '';
+  const prefillHasBarcode = searchParams.get('has_barcode') !== '0';
 
   const [fromLocation, setFromLocation] = useState('Main Store');
   const [packingDate, setPackingDate] = useState(new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = useState('');
-  const [rows, setRows] = useState<PackingRowDraft[]>([emptyRow()]);
+  const [rows, setRows] = useState<PackingRowDraft[]>(() => [
+    !isEdit && prefillProductId
+      ? {
+          product_id: prefillProductId,
+          unit_id: prefillUnitId,
+          quantity: prefillQty && num(prefillQty) > 0 ? prefillQty : '1',
+          batch_id: '',
+        }
+      : emptyRow(),
+  ]);
   const [loadedEditId, setLoadedEditId] = useState(0);
   const [error, setError] = useState('');
+  const [prefillNotice, setPrefillNotice] = useState('');
 
   const { data } = useQuery({
     queryKey: ['stock', 'packing'],
@@ -104,6 +123,29 @@ export function StockPackingFormPage() {
       setFromLocation(data.data.default_from_location);
     }
   }, [isEdit, data?.data.default_from_location]);
+
+  useEffect(() => {
+    if (isEdit || !prefillProductId || products.length === 0) return;
+    const matched = products.find((p) => String(p.id) === prefillProductId);
+    if (!matched) {
+      setPrefillNotice(
+        'This product does not have any active additional pack units configured yet. Edit the product under Inventory → Products to add pack units (e.g., 100g, 250g, 500g) before packing.'
+      );
+      return;
+    }
+    setPrefillNotice('');
+    setRows((prev) => {
+      if (prev.length !== 1 || prev[0].product_id !== prefillProductId) return prev;
+      const validUnit =
+        prefillUnitId && matched.units.some((u) => String(u.unit_id) === prefillUnitId)
+          ? prefillUnitId
+          : matched.units.length === 1
+          ? String(matched.units[0].unit_id)
+          : prev[0].unit_id;
+      if (validUnit === prev[0].unit_id) return prev;
+      return [{ ...prev[0], unit_id: validUnit }];
+    });
+  }, [isEdit, prefillProductId, prefillUnitId, products]);
 
   useEffect(() => {
     if (!isEdit || !editRes?.data || loadedEditId === editId) return;
@@ -151,10 +193,45 @@ export function StockPackingFormPage() {
     return text;
   };
 
+  const submitBarcodePrint = (targetKey: string, copies: number) => {
+    const form = document.createElement('form');
+    form.method = 'post';
+    form.action = `${LEGACY_ORIGIN}/barcodes/print?autoprint=1`;
+    form.target = '_blank';
+
+    const csrfToken =
+      getCsrfToken() ||
+      document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ||
+      '';
+    if (csrfToken) {
+      const csrf = document.createElement('input');
+      csrf.type = 'hidden';
+      csrf.name = 'csrf_token';
+      csrf.value = csrfToken;
+      form.appendChild(csrf);
+    }
+
+    const idInput = document.createElement('input');
+    idInput.type = 'hidden';
+    idInput.name = 'ids[]';
+    idInput.value = targetKey;
+    form.appendChild(idInput);
+
+    const copyInput = document.createElement('input');
+    copyInput.type = 'hidden';
+    copyInput.name = `copies[${targetKey}]`;
+    copyInput.value = String(Math.max(1, Math.min(50, Math.round(copies) || 1)));
+    form.appendChild(copyInput);
+
+    document.body.appendChild(form);
+    form.submit();
+    document.body.removeChild(form);
+  };
+
   const saveMut = useMutation({
-    mutationFn: () => {
+    mutationFn: async (shouldPrintLabels: boolean) => {
       const url = isEdit ? `/api/v1/stock/packing/${editId}` : '/api/v1/stock/packing';
-      return api.post<{ ok: boolean; message: string }>(url, {
+      const res = await api.post<{ ok: boolean; message: string }>(url, {
         from_location: fromLocation,
         packing_date: packingDate,
         notes,
@@ -165,11 +242,25 @@ export function StockPackingFormPage() {
           batch_id: r.batch_id ? Number(r.batch_id) : 0,
         })),
       });
+      if (shouldPrintLabels && prefillBarcodeTarget && !prefillHasBarcode) {
+        await api
+          .post('/api/v1/barcodes/save', {
+            target: prefillBarcodeTarget,
+            barcode_mode: 'auto',
+          })
+          .catch(() => null);
+      }
+      return { res, shouldPrintLabels };
     },
-    onSuccess: () => {
+    onSuccess: ({ shouldPrintLabels }) => {
       void qc.invalidateQueries({ queryKey: ['stock'] });
       void qc.invalidateQueries({ queryKey: ['products'] });
-      navigate('/stock/packing');
+      void qc.invalidateQueries({ queryKey: ['barcodes'] });
+      if (shouldPrintLabels && prefillBarcodeTarget) {
+        const copies = num(rows[0]?.quantity) || num(prefillQty) || 1;
+        submitBarcodePrint(prefillBarcodeTarget, copies);
+      }
+      navigate(prefillBarcodeTarget ? '/barcodes' : '/stock/packing');
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : 'Packing could not be recorded.'),
   });
@@ -189,12 +280,19 @@ export function StockPackingFormPage() {
           </div>
         </div>
         <Link
-          to="/stock/packing"
+          to={prefillBarcodeTarget ? '/barcodes' : '/stock/packing'}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs font-medium text-gray-700 dark:text-gray-200"
         >
-          <ArrowLeft className="w-3.5 h-3.5" /> Back
+          <ArrowLeft className="w-3.5 h-3.5" /> {prefillBarcodeTarget ? 'Back to Barcodes' : 'Back'}
         </Link>
       </div>
+
+      {prefillNotice && (
+        <div className="p-3 rounded-lg bg-[#fff3cd] dark:bg-amber-900/30 border border-[#ffecb5] dark:border-amber-800 text-[#664d03] dark:text-amber-200 text-xs flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{prefillNotice}</span>
+        </div>
+      )}
 
       {isEdit && (
         <div className="p-3 rounded-lg bg-[#fff3cd] dark:bg-amber-900/30 border border-[#ffecb5] dark:border-amber-800 text-[#664d03] dark:text-amber-200 text-xs flex items-start gap-2">
@@ -215,7 +313,7 @@ export function StockPackingFormPage() {
         onSubmit={(e) => {
           e.preventDefault();
           setError('');
-          saveMut.mutate();
+          saveMut.mutate(false);
         }}
         className="space-y-4"
       >
@@ -397,7 +495,7 @@ export function StockPackingFormPage() {
               </tbody>
             </table>
           </div>
-          <div className="px-4 py-3 border-t border-[#e6e8ee] dark:border-gray-700 bg-gray-50/40 dark:bg-gray-800/50">
+          <div className="px-4 py-3 border-t border-[#e6e8ee] dark:border-gray-700 bg-gray-50/40 dark:bg-gray-800/50 flex flex-wrap items-center gap-2.5">
             <button
               type="submit"
               disabled={saveMut.isPending}
@@ -406,6 +504,24 @@ export function StockPackingFormPage() {
               <PackageCheck className="w-4 h-4" />
               {saveMut.isPending ? 'Recording...' : isEdit ? 'Update Packing' : 'Record Packing'}
             </button>
+            {!isEdit && prefillBarcodeTarget && prefillBarcodeTarget.startsWith('unit:') && (
+              <button
+                type="button"
+                disabled={saveMut.isPending}
+                onClick={(e) => {
+                  const formEl = e.currentTarget.form;
+                  if (formEl && !formEl.reportValidity()) {
+                    return;
+                  }
+                  setError('');
+                  saveMut.mutate(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#198754] hover:bg-[#157347] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                {saveMut.isPending ? 'Recording...' : 'Record Packing & Print Labels'}
+              </button>
+            )}
           </div>
         </div>
       </form>

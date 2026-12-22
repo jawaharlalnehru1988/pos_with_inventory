@@ -339,6 +339,10 @@
             function retailChanged() {
                 if (manualInput) { manualInput.value = '1'; }
                 if (mrpInput) { mrpInput.value = roundRupee(numberValue(retailInput)); }
+                rowsBody.querySelectorAll('.repeat-row').forEach(function (row) {
+                    var sellInput = field(row, 'selling_price');
+                    if (sellInput) { sellInput.removeAttribute('data-manual'); }
+                });
                 recalcAll();
             }
 

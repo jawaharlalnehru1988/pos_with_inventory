@@ -25,6 +25,7 @@ export interface AuthBootstrap {
     gstin?: string;
     phone?: string;
     address?: string;
+    logo_path?: string | null;
   };
   alerts?: {
     low_stock: number;

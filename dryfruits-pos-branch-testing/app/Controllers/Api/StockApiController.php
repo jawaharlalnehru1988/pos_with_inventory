@@ -11,6 +11,7 @@ use App\Models\BestBefore;
 use App\Models\Dashboard;
 use App\Models\Location;
 use App\Models\Stock;
+use App\Services\UnitConversionService;
 use Throwable;
 
 final class StockApiController extends ApiController
@@ -325,9 +326,17 @@ final class StockApiController extends ApiController
                     'message' => 'Packing row ' . ($index + 1) . ': product, pack unit, and positive pack count are required.',
                 ], 422);
             }
+            $unit = UnitConversionService::resolve($pdo, $productId, $unitId);
+            if ((int) ($unit['unit_id'] ?? 0) !== $unitId || (int) ($unit['is_base'] ?? 0) === 1) {
+                $this->jsonResponse([
+                    'ok' => false,
+                    'message' => 'Packing row ' . ($index + 1) . ': select an additional/pack unit for this product.',
+                ], 422);
+            }
             $items[] = [
                 'product_id' => $productId,
                 'unit_id' => $unitId,
+                'conversion_factor' => (float) $unit['conversion_factor'],
                 'batch_id' => $batchId > 0 ? $batchId : null,
                 'quantity' => $qty,
             ];
@@ -474,9 +483,17 @@ final class StockApiController extends ApiController
                     'message' => 'Transfer row ' . ($index + 1) . ': product, unit, and positive quantity are required.',
                 ], 422);
             }
+            $unit = UnitConversionService::resolve($pdo, $productId, $unitId);
+            if ((int) ($unit['unit_id'] ?? 0) !== $unitId) {
+                $this->jsonResponse([
+                    'ok' => false,
+                    'message' => 'Transfer row ' . ($index + 1) . ': selected unit is not available for this product.',
+                ], 422);
+            }
             $items[] = [
                 'product_id' => $productId,
                 'unit_id' => $unitId,
+                'conversion_factor' => (float) $unit['conversion_factor'],
                 'batch_id' => $batchId > 0 ? $batchId : null,
                 'quantity' => $qty,
             ];

@@ -45,6 +45,7 @@ $routes = [
         '/sales/{id}' => 'SaleController@show',
         '/sales/{id}/edit' => 'SaleController@edit',
         '/sales/{id}/print' => 'SaleController@print',
+        '/sales/{id}/pdf' => 'SaleController@pdf',
         '/reward-claims' => 'RewardClaimController@index',
         '/reward-claims/create' => 'RewardClaimController@create',
         '/hold-bills' => 'SaleController@holdBills',

@@ -260,6 +260,90 @@ final class WhatsAppCloudService
         return $result;
     }
 
+    /**
+     * Send a sale invoice PDF directly as a WhatsApp document via Meta Cloud API.
+     *
+     * @return array{ok:bool,skipped?:bool,message?:string,error?:string,log_id?:int,message_id?:string}
+     */
+    public function sendSaleDocument(int $saleId, string $pdfUrl, ?int $userId): array
+    {
+        $sale = Sale::find($this->pdo, $saleId);
+        if ($sale === null) {
+            return $this->result(false, 'Sale bill not found.');
+        }
+        if (!$this->isConfigured()) {
+            return $this->result(false, 'WhatsApp Cloud API is not configured.');
+        }
+        $number = whatsapp_number((string) ($sale['customer_phone'] ?? ''));
+        if ($number === '') {
+            return $this->skip('No valid customer WhatsApp number is available.');
+        }
+
+        $config = $this->config();
+        $invoiceNo = (string) ($sale['invoice_no'] ?? ('INV-' . $saleId));
+        $filename = preg_replace('/[^A-Za-z0-9._-]+/', '-', $invoiceNo) . '.pdf';
+        $caption = $config['shop_name'] . ' — Invoice ' . $invoiceNo . ' (Total: Rs ' . $this->amount($sale['total'] ?? 0) . ')';
+
+        $payload = [
+            'messaging_product' => 'whatsapp',
+            'recipient_type' => 'individual',
+            'to' => $number,
+            'type' => 'document',
+            'document' => [
+                'link' => $pdfUrl,
+                'filename' => $filename,
+                'caption' => $caption,
+            ],
+        ];
+        $requestJson = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $logId = WhatsAppMessage::create($this->pdo, [
+            'direction' => 'outbound',
+            'recipient' => $number,
+            'reference_type' => 'sale',
+            'reference_id' => $saleId,
+            'customer_id' => (int) ($sale['customer_id'] ?? 0) > 0 ? (int) $sale['customer_id'] : null,
+            'supplier_id' => null,
+            'template_name' => 'document_pdf',
+            'status' => 'queued',
+            'request_payload' => $requestJson === false ? null : $requestJson,
+            'sent_by' => $userId,
+            'sent_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        $url = whatsapp_cloud_graph_url($config['api_version'], $config['phone_number_id']);
+        [$httpStatus, $responseBody] = $this->postJson($url, $payload, $this->decryptToken($config['access_token']));
+        $responseJson = json_decode($responseBody, true);
+        $responseForLog = $responseBody !== '' ? mb_substr($responseBody, 0, 8000) : null;
+        $messageId = is_array($responseJson) ? (string) ($responseJson['messages'][0]['id'] ?? '') : '';
+        $error = '';
+        if ($httpStatus < 200 || $httpStatus >= 300) {
+            $error = is_array($responseJson)
+                ? (string) ($responseJson['error']['message'] ?? 'Meta API returned HTTP ' . $httpStatus)
+                : 'Meta API returned HTTP ' . $httpStatus . ': ' . mb_substr($responseBody, 0, 300);
+        } elseif ($messageId === '') {
+            $error = 'Meta API accepted the request but returned no message ID.';
+        }
+
+        if ($error === '') {
+            WhatsAppMessage::markStatus($this->pdo, $logId, 'sent', null, $messageId, $responseForLog);
+            $result = [
+                'ok' => true,
+                'message' => 'PDF invoice sent to customer WhatsApp via Cloud API.',
+                'log_id' => $logId,
+                'message_id' => $messageId,
+            ];
+            $this->audit($userId, 'sale', $saleId, $result, $invoiceNo);
+            return $result;
+        }
+
+        WhatsAppMessage::markStatus($this->pdo, $logId, 'failed', $error, null, $responseForLog);
+        return [
+            'ok' => false,
+            'error' => $error,
+            'log_id' => $logId,
+        ];
+    }
+
     /** @return array{ok:bool,skipped?:bool,message?:string,error?:string,log_id?:int,message_id?:string} */
     public function sendTest(string $phone, ?int $userId): array
     {

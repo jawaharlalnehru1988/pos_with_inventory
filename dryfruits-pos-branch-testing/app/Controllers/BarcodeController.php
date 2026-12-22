@@ -168,7 +168,7 @@ final class BarcodeController extends Controller
         foreach ($rows as $row) {
             $key = $row['scope'] . ':' . $row['target_id'];
             $copiesForRow = isset($requestedCopies[$key])
-                ? max(1, min(50, (int) $requestedCopies[$key]))
+                ? max(1, min(500, (int) $requestedCopies[$key]))
                 : $defaultCopies;
             $totalLabels += $copiesForRow;
             $barcode = (string) $row['barcode'];

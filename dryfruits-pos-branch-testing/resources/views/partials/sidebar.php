@@ -1,10 +1,27 @@
-<?php $groups = config('modules') ?: []; ?>
+<?php
+$groups = config('modules') ?: [];
+$brandShop = [];
+try {
+    if (\App\Core\Database::isInstalled()) {
+        $brandShop = \App\Core\Database::connect()->query('SELECT shop_name, logo_path FROM shop_settings WHERE id = 1')->fetch() ?: [];
+    }
+} catch (\Throwable) {
+    $brandShop = [];
+}
+$brandName = trim((string) ($brandShop['shop_name'] ?? '')) ?: 'Sri Raani Dry Fruits Traders';
+$brandLogo = trim((string) ($brandShop['logo_path'] ?? ''));
+$hasBrandLogo = $brandLogo !== '' && is_file(dirname(__DIR__, 3) . '/public/assets/' . ltrim($brandLogo, '/'));
+?>
 <nav class="app-topmenu" id="appTopMenu" aria-label="Main navigation">
     <div class="topmenu-inner">
         <a class="topmenu-brand" href="<?= e(url('dashboard')) ?>">
-            <span class="brand-mark"><i class="fa-solid fa-seedling"></i></span>
+            <?php if ($hasBrandLogo): ?>
+                <span class="brand-mark" style="background:#fff;padding:2px;overflow:hidden"><img src="<?= e(asset($brandLogo)) ?>" alt="<?= e($brandName) ?>" style="width:100%;height:100%;object-fit:contain;display:block"></span>
+            <?php else: ?>
+                <span class="brand-mark"><i class="fa-solid fa-seedling"></i></span>
+            <?php endif; ?>
             <span class="topmenu-brand-text">
-                <strong>Sri Raani Dry Fruits Traders</strong>
+                <strong><?= e($brandName) ?></strong>
                 <small>Local Business System</small>
             </span>
         </a>

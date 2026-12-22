@@ -6,6 +6,7 @@ namespace App\Controllers\Api;
 use App\Core\Auth;
 use App\Core\Request;
 use App\Models\Report;
+use App\Services\ReportExportService;
 
 final class ReportApiController extends ApiController
 {
@@ -229,5 +230,49 @@ final class ReportApiController extends ApiController
                 'can_export' => Auth::hasPermission($pdo, 'reports.export'),
             ],
         ]);
+    }
+
+    public function export(Request $request): void
+    {
+        $pdo = $this->db();
+        $this->requireApiPermission($pdo, 'reports.export');
+
+        $type = trim((string) $request->input('type', ''));
+        $slugParam = trim((string) $request->input('report', ''));
+        $def = null;
+        if ($type !== '' && isset(self::DEFINITIONS[$type])) {
+            $def = self::DEFINITIONS[$type];
+        } elseif ($slugParam !== '') {
+            foreach (self::DEFINITIONS as $candidate) {
+                if ($candidate['slug'] === $slugParam) {
+                    $def = $candidate;
+                    break;
+                }
+            }
+        }
+        if ($def === null) {
+            $def = self::DEFINITIONS['sales'];
+        }
+
+        $from = !empty($def['dateFilter']) ? trim((string) $request->input('from', '')) : '';
+        $to = !empty($def['dateFilter']) ? trim((string) $request->input('to', '')) : '';
+
+        $method = $def['method'];
+        $report = Report::$method($pdo, $from, $to);
+        $shop = $pdo->query('SELECT shop_name, gstin, address, city, state, pincode, phone FROM shop_settings WHERE id = 1')->fetch() ?: [];
+
+        ReportExportService::download(
+            (string) $request->input('format', 'csv'),
+            $def['title'],
+            $def['columns'],
+            $report['rows'] ?? [],
+            $def['slug'] . '-' . date('Y-m-d'),
+            $report['totals'] ?? [],
+            [
+                'shop' => $shop,
+                'from' => $from,
+                'to' => $to,
+            ]
+        );
     }
 }

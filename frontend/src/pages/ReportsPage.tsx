@@ -62,6 +62,8 @@ export function ReportsPage({ reportType = 'sales' }: { reportType?: string }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [applied, setApplied] = useState({ from: '', to: '' });
+  const [exportingFormat, setExportingFormat] = useState<'csv' | 'xlsx' | 'pdf' | null>(null);
+  const [exportError, setExportError] = useState('');
 
   const [pageSize, setPageSize] = useState(25);
   const [tableSearch, setTableSearch] = useState('');
@@ -76,6 +78,7 @@ export function ReportsPage({ reportType = 'sales' }: { reportType?: string }) {
     setTableSearch('');
     setCurrentPage(1);
     setSortKey('');
+    setExportError('');
   }, [reportType]);
 
   const { data, isLoading } = useQuery({
@@ -149,12 +152,57 @@ export function ReportsPage({ reportType = 'sales' }: { reportType?: string }) {
   }, [tableSearch, pageSize]);
 
   const buildExportUrl = (format: 'csv' | 'xlsx' | 'pdf') => {
-    const p = new URLSearchParams({ report: report?.slug || `report-${reportType}`, format });
+    const p = new URLSearchParams({
+      type: reportType,
+      report: report?.slug || `report-${reportType}`,
+      format,
+    });
     if (report?.dateFilter) {
-      if (applied.from) p.set('from', applied.from);
-      if (applied.to) p.set('to', applied.to);
+      const effFrom = applied.from || from;
+      const effTo = applied.to || to;
+      if (effFrom) p.set('from', effFrom);
+      if (effTo) p.set('to', effTo);
     }
-    return `${LEGACY_ORIGIN}/reports/export?${p.toString()}`;
+    return `${LEGACY_ORIGIN}/api/v1/reports/export?${p.toString()}`;
+  };
+
+  const handleExport = async (format: 'csv' | 'xlsx' | 'pdf') => {
+    if (exportingFormat) return;
+    setExportError('');
+    setExportingFormat(format);
+    try {
+      const res = await fetch(buildExportUrl(format), {
+        method: 'GET',
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(errJson?.message || `Report export failed (${res.status}).`);
+      }
+      const contentType = (res.headers.get('Content-Type') || '').toLowerCase();
+      if (contentType.includes('text/html') || contentType.includes('application/json')) {
+        const errJson = (await res.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(errJson?.message || 'Unexpected response while generating report.');
+      }
+      const disposition = res.headers.get('Content-Disposition') || '';
+      const nameMatch = disposition.match(/filename="?([^";]+)"?/i);
+      const fallbackName = `${report?.slug || `report-${reportType}`}-${new Date().toISOString().slice(0, 10)}.${format}`;
+      const downloadName = nameMatch?.[1] || fallbackName;
+
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objUrl;
+      a.download = downloadName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : 'Failed to generate report file.');
+    } finally {
+      setExportingFormat(null);
+    }
   };
 
   return (
@@ -177,20 +225,31 @@ export function ReportsPage({ reportType = 'sales' }: { reportType?: string }) {
                 ['xlsx', 'Excel'],
                 ['pdf', 'PDF'],
               ] as const
-            ).map(([fmt, label], idx) => (
-              <a
-                key={fmt}
-                href={buildExportUrl(fmt)}
-                className={`px-3 py-1.5 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 font-medium ${
-                  idx > 0 ? 'border-l border-gray-300 dark:border-gray-600' : ''
-                }`}
-              >
-                {label}
-              </a>
-            ))}
+            ).map(([fmt, label], idx) => {
+              const busy = exportingFormat === fmt;
+              return (
+                <button
+                  key={fmt}
+                  type="button"
+                  disabled={exportingFormat !== null}
+                  onClick={() => void handleExport(fmt)}
+                  className={`px-3 py-1.5 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 font-medium cursor-pointer disabled:opacity-50 ${
+                    idx > 0 ? 'border-l border-gray-300 dark:border-gray-600' : ''
+                  }`}
+                >
+                  {busy ? `${label}...` : label}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
+
+      {exportError && (
+        <div className="p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs">
+          {exportError}
+        </div>
+      )}
 
       {/* Date Filter Row */}
       {report?.dateFilter && (

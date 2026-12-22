@@ -6,13 +6,15 @@ import {
   ChevronRight,
   Download,
   Eye,
+  MessageCircle,
+  PenSquare,
   Plus,
   Printer,
   Search,
   Trash2,
   X,
 } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { TablePagination, TableToolbar, rsMoney } from '@/components/DataTableControls';
 
 interface SaleRow {
@@ -80,6 +82,8 @@ export function SalesHistoryPage({
   const [pageSize, setPageSize] = useState(25);
   const [currentPage, setCurrentPage] = useState(1);
   const [detailId, setDetailId] = useState<number | null>(null);
+  const [waFeedback, setWaFeedback] = useState<{ type: 'success' | 'error'; message: string; waUrl?: string; pdfDownloadUrl?: string } | null>(null);
+  const [waSendingId, setWaSendingId] = useState<number | null>(null);
 
   useEffect(() => {
     setSaleType(lockedSaleType);
@@ -114,7 +118,7 @@ export function SalesHistoryPage({
           held: SaleRow[];
           users: Array<{ id: number; name: string }>;
           shop_name: string;
-          permissions: { create: boolean; edit: boolean; delete: boolean; print: boolean };
+          permissions: { create: boolean; edit: boolean; delete: boolean; print: boolean; whatsapp?: boolean };
         };
       }>(`/api/v1/sales?${params.toString()}`);
     },
@@ -145,10 +149,39 @@ export function SalesHistoryPage({
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['sales'] }),
   });
 
+  const whatsappMut = useMutation({
+    mutationFn: (id: number) => {
+      setWaSendingId(id);
+      setWaFeedback(null);
+      return api.post<{ ok: boolean; mode?: 'cloud' | 'web'; wa_url?: string; pdf_download_url?: string; message?: string }>(
+        `/api/v1/sales/${id}/whatsapp`
+      );
+    },
+    onSuccess: (res) => {
+      setWaSendingId(null);
+      if (res.mode === 'web' && res.wa_url) {
+        window.open(res.wa_url, '_blank', 'noopener,noreferrer');
+      }
+      setWaFeedback({
+        type: res.ok ? 'success' : 'error',
+        message: res.message || 'WhatsApp bill ready.',
+        waUrl: res.mode === 'web' ? res.wa_url : undefined,
+        pdfDownloadUrl: res.pdf_download_url,
+      });
+    },
+    onError: (err) => {
+      setWaSendingId(null);
+      setWaFeedback({
+        type: 'error',
+        message: err instanceof ApiError ? err.message : 'Could not send WhatsApp bill.',
+      });
+    },
+  });
+
   const d = data?.data;
   const rows = d?.sales ?? [];
   const summary = d?.summary ?? { total: 0, received: 0, balance: 0, points: 0, count: 0 };
-  const perms = d?.permissions ?? { create: false, edit: false, delete: false, print: true };
+  const perms = d?.permissions ?? { create: false, edit: false, delete: false, print: true, whatsapp: false };
 
   const filteredRows = useMemo(() => {
     const q = tableSearch.trim().toLowerCase();
@@ -401,6 +434,40 @@ export function SalesHistoryPage({
       </div>
 
       {/* Transactions Card */}
+      {waFeedback && (
+        <div
+          className={`px-4 py-2.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-2 ${
+            waFeedback.type === 'success'
+              ? 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+              : 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'
+          }`}
+        >
+          <span>{waFeedback.message}</span>
+          <div className="flex items-center gap-2 shrink-0">
+            {waFeedback.pdfDownloadUrl && (
+              <a
+                href={waFeedback.pdfDownloadUrl}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 font-semibold"
+              >
+                <Download className="w-3 h-3" /> Download PDF
+              </a>
+            )}
+            {waFeedback.waUrl && (
+              <a
+                href={waFeedback.waUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+              >
+                <MessageCircle className="w-3 h-3" /> Open WhatsApp
+              </a>
+            )}
+            <button type="button" onClick={() => setWaFeedback(null)} className="cursor-pointer opacity-70 hover:opacity-100">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
       <div className="bg-white dark:bg-gray-800 rounded-[14px] border border-[#e6e8ee] dark:border-gray-700 shadow-[0_8px_24px_rgba(15,23,42,0.07)] overflow-hidden">
         <div className="px-4 py-3.5 border-b border-[#e6e8ee] dark:border-gray-700 flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -508,11 +575,42 @@ export function SalesHistoryPage({
                               href={`${LEGACY_ORIGIN}/sales/${row.id}/print`}
                               target="_blank"
                               rel="noreferrer"
-                              className="p-1.5 rounded border border-gray-300 text-gray-600 hover:bg-gray-100"
+                              className="p-1.5 rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
                               title="Print"
                             >
                               <Printer className="w-3.5 h-3.5" />
                             </a>
+                          )}
+                          {row.status === 'held' ? (
+                            <Link
+                              to={`/pos?resume=${row.id}`}
+                              className="p-1.5 rounded border border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-900/30"
+                              title="Resume / Edit Held Bill"
+                            >
+                              <PenSquare className="w-3.5 h-3.5" />
+                            </Link>
+                          ) : (
+                            perms.edit &&
+                            row.status === 'completed' && (
+                              <Link
+                                to={`/sales/${row.id}/edit`}
+                                className="p-1.5 rounded border border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-900/30"
+                                title="Edit Sale"
+                              >
+                                <PenSquare className="w-3.5 h-3.5" />
+                              </Link>
+                            )
+                          )}
+                          {perms.whatsapp && row.status !== 'cancelled' && (
+                            <button
+                              type="button"
+                              disabled={waSendingId === row.id}
+                              onClick={() => whatsappMut.mutate(row.id)}
+                              className="p-1.5 rounded border border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 disabled:opacity-50 cursor-pointer"
+                              title="Send via WhatsApp"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                            </button>
                           )}
                           {row.status === 'held' ? (
                             <button
@@ -593,7 +691,32 @@ export function SalesHistoryPage({
                   ))}
                 </tbody>
               </table>
-              <div className="flex justify-end pt-2">
+              <div className="flex justify-end gap-2 pt-2">
+                {perms.edit && detailRes.data.sale.status === 'completed' && (
+                  <Link
+                    to={`/sales/${detailRes.data.sale.id}/edit`}
+                    onClick={() => setDetailId(null)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-900/30 font-semibold"
+                  >
+                    <PenSquare className="w-3.5 h-3.5" /> Edit Sale
+                  </Link>
+                )}
+                {perms.whatsapp && detailRes.data.sale.status !== 'cancelled' && (
+                  <button
+                    type="button"
+                    disabled={waSendingId === detailRes.data.sale.id}
+                    onClick={() => whatsappMut.mutate(detailRes.data.sale.id)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50 cursor-pointer"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" /> WhatsApp PDF
+                  </button>
+                )}
+                <a
+                  href={`${LEGACY_ORIGIN}/sales/${detailRes.data.sale.id}/pdf?download=1`}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 font-semibold"
+                >
+                  <Download className="w-3.5 h-3.5" /> PDF
+                </a>
                 <a
                   href={`${LEGACY_ORIGIN}/sales/${detailRes.data.sale.id}/print`}
                   target="_blank"
