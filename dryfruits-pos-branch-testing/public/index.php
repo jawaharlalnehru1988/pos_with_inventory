@@ -47,7 +47,6 @@ if (
         || str_starts_with($routePath, '/reports/export/')
         || str_starts_with($routePath, '/gst-returns/export/')
         || str_starts_with($routePath, '/gst-returns/download/')
-        || str_starts_with($routePath, '/purchases/import')
         || str_starts_with($routePath, '/whatsapp/webhook')
         || str_starts_with($routePath, '/install')
         || str_ends_with($routePath, '/print')

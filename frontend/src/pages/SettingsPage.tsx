@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Edit2, Image as ImageIcon, Plus, Save, Send, Trash2, X } from 'lucide-react';
+import { CheckCircle2, Edit2, Eye, EyeOff, Image as ImageIcon, Plus, Save, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { api, ApiError, getCsrfToken } from '@/lib/api';
 import { SettingsTabKey, SettingsTabs } from '@/components/SettingsTabs';
 import { statusBadgeClass } from '@/components/DataTableControls';
@@ -46,6 +46,7 @@ const TAB_TITLES: Record<SettingsTabKey, string> = {
   rewards: 'Reward Points',
   printer: 'Printer Settings',
   'payment-methods': 'Payment Methods',
+  ai: 'AI Bill Reader (GPT-6.1 Terra)',
   whatsapp: 'WhatsApp Cloud API',
 };
 
@@ -65,6 +66,7 @@ export function SettingsPage({ initialTab = 'shop' }: { initialTab?: SettingsTab
       {initialTab === 'rewards' && <RewardSettingsTab />}
       {initialTab === 'printer' && <PrinterSettingsTab />}
       {initialTab === 'payment-methods' && <PaymentMethodsTab />}
+      {initialTab === 'ai' && <AiBillReaderTab />}
       {initialTab === 'whatsapp' && <WhatsAppSettingsTab />}
     </div>
   );
@@ -1098,6 +1100,231 @@ function GstSettingsTab() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// 6. AI BILL READER (GPT-6.1 TERRA)
+// -----------------------------------------------------------------------------
+function AiBillReaderTab() {
+  const qc = useQueryClient();
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const [enabled, setEnabled] = useState(true);
+  const [model, setModel] = useState('gpt-6.1-terra');
+  const [apiKey, setApiKey] = useState('');
+  const [showKey, setShowKey] = useState(false);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['settings', 'ai'],
+    queryFn: () =>
+      api.get<{
+        ok: boolean;
+        data: {
+          enabled: boolean;
+          model: string;
+          has_key: boolean;
+          masked_key: string;
+          models: Array<{ id: string; label: string }>;
+          can_edit: boolean;
+        };
+      }>('/api/v1/settings/ai'),
+  });
+
+  useEffect(() => {
+    const d = data?.data;
+    if (!d) return;
+    setEnabled(d.enabled);
+    setModel(d.model || 'gpt-6.1-terra');
+  }, [data]);
+
+  const canEdit = data?.data.can_edit ?? true;
+  const hasKey = data?.data.has_key ?? false;
+  const maskedKey = data?.data.masked_key ?? '';
+  const models = data?.data.models ?? [
+    { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra (Recommended — Best for PDF & scanned bill tables)' },
+    { id: 'gpt-6-luna', label: 'GPT-6 Luna (Economy — 10x cheaper for clean digital PDFs)' },
+    { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol (General agentic tier)' },
+    { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra (Flagship tier)' },
+  ];
+
+  const saveMut = useMutation({
+    mutationFn: (clearKey: boolean) =>
+      api.post<{ ok: boolean; message: string }>('/api/v1/settings/ai', {
+        enabled: enabled ? 1 : 0,
+        model,
+        api_key: clearKey ? '' : apiKey,
+        clear_key: clearKey ? 1 : 0,
+      }),
+    onSuccess: (res) => {
+      setErr('');
+      setMsg(res.message);
+      setApiKey('');
+      void qc.invalidateQueries({ queryKey: ['settings', 'ai'] });
+    },
+    onError: (e) => {
+      setMsg('');
+      setErr(e instanceof ApiError ? e.message : 'Could not save AI settings.');
+    },
+  });
+
+  const testMut = useMutation({
+    mutationFn: () =>
+      api.post<{ ok: boolean; message: string }>('/api/v1/settings/ai/test', {
+        model,
+        api_key: apiKey,
+      }),
+    onSuccess: (res) => {
+      setErr('');
+      setMsg(res.message);
+    },
+    onError: (e) => {
+      setMsg('');
+      setErr(e instanceof ApiError ? e.message : 'OpenAI connection test failed.');
+    },
+  });
+
+  if (isLoading) {
+    return <div className="h-48 rounded-xl bg-white dark:bg-gray-800 animate-pulse" />;
+  }
+
+  return (
+    <div className="space-y-4 max-w-3xl">
+      <StatusBanner message={msg} error={err} />
+
+      <div className="bg-white dark:bg-gray-800 rounded-[14px] border border-[#e6e8ee] dark:border-gray-700 shadow-[0_8px_24px_rgba(15,23,42,0.07)] overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#e6e8ee] dark:border-gray-700 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-[#8a4b18] dark:text-[#f6d365]" />
+            <div>
+              <h2 className="text-base font-bold text-gray-900 dark:text-white">
+                OpenAI PDF &amp; Image Purchase Bill Reader
+              </h2>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Automatically reads supplier PDF and photo bills on Purchase → New Purchase and fills Item Details.
+              </p>
+            </div>
+          </div>
+          {hasKey ? (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-300 text-xs font-semibold">
+              <CheckCircle2 className="w-3.5 h-3.5" /> API Key Saved
+            </span>
+          ) : (
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 text-xs font-semibold">
+              Key Not Set
+            </span>
+          )}
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveMut.mutate(false);
+          }}
+          className="p-5 space-y-4"
+        >
+          <label className="inline-flex items-center gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={enabled}
+              disabled={!canEdit}
+              onChange={(e) => setEnabled(e.target.checked)}
+              className="w-4 h-4 rounded border-gray-300 text-[#0d6efd]"
+            />
+            <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">
+              Enable AI Bill Extraction on New Purchase
+            </span>
+          </label>
+
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+              OpenAI Model
+            </label>
+            <select
+              value={model}
+              disabled={!canEdit}
+              onChange={(e) => setModel(e.target.value)}
+              className={inputCls}
+            >
+              {models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+            <div className="text-xs text-gray-500 mt-1">
+              <strong>GPT-6.1 Terra</strong> ($1 / 1M input, $5 / 1M output — ~₹0.50 per bill) reads both digital GST PDFs and scanned/photo bills accurately.
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+              OpenAI Secret API Key ({hasKey ? `Saved: ${maskedKey}` : 'starts with sk-proj-...'})
+            </label>
+            <div className="relative">
+              <input
+                type={showKey ? 'text' : 'password'}
+                disabled={!canEdit}
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                placeholder={hasKey ? 'Leave blank to keep existing saved key, or paste a new sk-proj-... key' : 'sk-proj-...'}
+                autoComplete="off"
+                className={`${inputCls} pr-10 font-mono`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowKey((s) => !s)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer"
+                title={showKey ? 'Hide API key' : 'Show API key'}
+              >
+                {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            <div className="text-xs text-gray-500 mt-1">
+              Encrypted at rest with AES-256 on the server and never sent back to the browser.
+            </div>
+          </div>
+
+          {canEdit && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#e6e8ee] dark:border-gray-700">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={saveMut.isPending}
+                  className={btnPrimary}
+                >
+                  <Save className="w-4 h-4" />
+                  {saveMut.isPending ? 'Saving...' : 'Save AI Settings'}
+                </button>
+                <button
+                  type="button"
+                  disabled={testMut.isPending || (!hasKey && apiKey.trim() === '')}
+                  onClick={() => testMut.mutate()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-[#8a4b18] text-[#8a4b18] dark:text-[#f6d365] dark:border-[#f6d365] hover:bg-amber-50 dark:hover:bg-amber-950/30 disabled:opacity-50 text-sm font-medium cursor-pointer"
+                >
+                  <Send className="w-4 h-4" />
+                  {testMut.isPending ? 'Testing OpenAI...' : 'Test AI Connection'}
+                </button>
+              </div>
+              {hasKey && (
+                <button
+                  type="button"
+                  disabled={saveMut.isPending}
+                  onClick={() => {
+                    if (window.confirm('Remove the saved OpenAI API key?')) {
+                      saveMut.mutate(true);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-red-300 text-red-600 hover:bg-red-50 text-xs font-medium cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Clear Saved Key
+                </button>
+              )}
+            </div>
+          )}
+        </form>
+      </div>
     </div>
   );
 }

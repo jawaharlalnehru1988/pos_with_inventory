@@ -6,14 +6,17 @@ import {
   ArrowLeft,
   Boxes,
   Calculator,
+  CheckCircle2,
   ChevronDown,
   Coins,
   FileText,
   Info,
+  Loader2,
   Plus,
   Save,
   Sparkles,
   Store,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { api, ApiError, getCsrfToken } from '@/lib/api';
@@ -360,7 +363,7 @@ function PurchaseItemCombobox({
   );
 }
 
-export function PurchaseCreatePage() {
+export function PurchaseCreatePage({ importFocus = false }: { importFocus?: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
@@ -380,6 +383,19 @@ export function PurchaseCreatePage() {
   const [additionalCharges, setAdditionalCharges] = useState('0');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
+  const [extractInfo, setExtractInfo] = useState('');
+  const [extractWarnings, setExtractWarnings] = useState<string[]>([]);
+  const [extractNeedsAiKey, setExtractNeedsAiKey] = useState(false);
+  const [extracting, setExtracting] = useState(false);
+  const [unmatchedSupplier, setUnmatchedSupplier] = useState<{
+    name: string;
+    gstin: string;
+    phone: string;
+    address: string;
+    state: string;
+    state_code: string;
+  } | null>(null);
+  const [addingSupplier, setAddingSupplier] = useState(false);
   const [creatingRowKey, setCreatingRowKey] = useState<string | null>(null);
   const [loadedEditId, setLoadedEditId] = useState(0);
 
@@ -530,10 +546,14 @@ export function PurchaseCreatePage() {
   const summary = useMemo(() => {
     let subtotal = 0;
     let taxTotal = 0;
+    let totalQty = 0;
+    let linesTotal = 0;
     for (const row of rows) {
       const c = calcRow(row);
       subtotal += c.taxable;
       taxTotal += c.tax;
+      totalQty += Math.max(0, num(row.quantity));
+      linesTotal += c.lineTotal;
     }
     const disc = num(billDiscount);
     const fr = num(freight);
@@ -542,7 +562,7 @@ export function PurchaseCreatePage() {
     const rounded = roundBill(beforeRound);
     const roundOff = roundOffEnabled ? round2(rounded - beforeRound) : 0;
     const total = roundOffEnabled ? rounded : beforeRound;
-    return { subtotal, taxTotal, extra: fr + ch, roundOff, total };
+    return { subtotal, taxTotal, totalQty, linesTotal, extra: fr + ch, roundOff, total };
   }, [rows, billDiscount, freight, additionalCharges, isGstActive, roundOffEnabled]);
 
   const createNewProductFromRow = async (row: PurchaseRow): Promise<ProductOption> => {
@@ -665,36 +685,181 @@ export function PurchaseCreatePage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [saveMut]);
 
-  const handleExtractPreview = () => {
+  const handleCreateExtractedSupplier = async () => {
+    if (!unmatchedSupplier || !unmatchedSupplier.name.trim() || addingSupplier) return;
+    setAddingSupplier(true);
+    setError('');
+    try {
+      const res = await api.post<{ ok: boolean; message: string; id: number }>('/api/v1/suppliers', {
+        name: unmatchedSupplier.name.trim(),
+        phone: unmatchedSupplier.phone,
+        gstin: unmatchedSupplier.gstin,
+        address: unmatchedSupplier.address,
+        state: unmatchedSupplier.state,
+        state_code: unmatchedSupplier.state_code,
+        opening_balance: 0,
+        status: 1,
+      });
+      await qc.invalidateQueries({ queryKey: ['purchases', 'init'] });
+      await qc.invalidateQueries({ queryKey: ['suppliers'] });
+      setSupplierId(String(res.id));
+      if (unmatchedSupplier.state_code) {
+        setPlaceOfSupply(unmatchedSupplier.state_code);
+      }
+      setUnmatchedSupplier(null);
+      setExtractInfo(`Created & selected supplier "${unmatchedSupplier.name.trim()}".`);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not create supplier from bill.');
+    } finally {
+      setAddingSupplier(false);
+    }
+  };
+
+  const handleExtractPreview = async () => {
     const input = fileInputRef.current;
     if (!input || !input.files || input.files.length === 0) {
-      window.alert('Select a supplier bill file first.');
+      setError('Select a supplier bill file (PDF, image, CSV, or Excel) first.');
       return;
     }
-    const form = document.createElement('form');
-    form.method = 'post';
-    form.action = `${LEGACY_ORIGIN}/purchases/import/preview`;
-    form.enctype = 'multipart/form-data';
-    const dt = new DataTransfer();
-    dt.items.add(input.files[0]);
-    const fileClone = document.createElement('input');
-    fileClone.type = 'file';
-    fileClone.name = 'bill_file';
-    fileClone.files = dt.files;
-    form.appendChild(fileClone);
-    const csrfToken =
-      getCsrfToken() ||
-      document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ||
-      '';
-    if (csrfToken) {
-      const csrf = document.createElement('input');
-      csrf.type = 'hidden';
-      csrf.name = 'csrf_token';
-      csrf.value = csrfToken;
-      form.appendChild(csrf);
+    if (extracting) return;
+
+    setError('');
+    setExtractInfo('');
+    setExtractWarnings([]);
+    setExtractNeedsAiKey(false);
+    setUnmatchedSupplier(null);
+    setExtracting(true);
+
+    try {
+      const fd = new FormData();
+      fd.append('bill_file', input.files[0]);
+      const csrfToken =
+        getCsrfToken() ||
+        document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ||
+        '';
+      const headers: Record<string, string> = { Accept: 'application/json' };
+      if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+
+      const resp = await fetch(`${LEGACY_ORIGIN}/api/v1/purchases/extract-bill`, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: fd,
+      });
+      const json = (await resp.json().catch(() => null)) as {
+        ok?: boolean;
+        needs_ai_key?: boolean;
+        message?: string;
+        data?: {
+          source: string;
+          matched_supplier_id: number;
+          matched_supplier_name: string;
+          supplier: {
+            name: string;
+            gstin: string;
+            phone: string;
+            address: string;
+            state: string;
+            state_code: string;
+          };
+          bill: {
+            supplier_bill_no: string;
+            purchase_date: string;
+            gst_applicable: '0' | '1';
+            bill_discount: number;
+            freight: number;
+            additional_charges: number;
+            notes: string;
+          };
+          items: Array<{
+            name: string;
+            product_id: number;
+            is_new_product: boolean;
+            unit_id: number;
+            quantity: number;
+            unit_price: number;
+            price_inclusive: '0' | '1';
+            discount_percent: number;
+            gst_percent: string;
+            batch_no: string;
+            expiry_date: string;
+          }>;
+          warnings: string[];
+        };
+      } | null;
+
+      if (!resp.ok || !json?.ok || !json.data) {
+        if (json?.needs_ai_key) {
+          setExtractNeedsAiKey(true);
+        }
+        throw new Error(json?.message || `Bill extraction failed (HTTP ${resp.status}).`);
+      }
+
+      const d = json.data;
+      if (d.matched_supplier_id > 0) {
+        setSupplierId(String(d.matched_supplier_id));
+      } else if (d.supplier?.name?.trim()) {
+        setUnmatchedSupplier(d.supplier);
+      }
+
+      if (d.supplier?.state_code) {
+        setPlaceOfSupply(d.supplier.state_code);
+      } else if (d.supplier?.gstin) {
+        const st = stateFromGstin(d.supplier.gstin);
+        if (st) setPlaceOfSupply(st);
+      }
+
+      if (d.bill.supplier_bill_no) setSupplierBillNo(d.bill.supplier_bill_no);
+      if (d.bill.purchase_date) setPurchaseDate(d.bill.purchase_date);
+      if (d.bill.gst_applicable === '0' || d.bill.gst_applicable === '1') {
+        setGstApplicable(d.bill.gst_applicable);
+      }
+      if (d.bill.bill_discount > 0) setBillDiscount(String(d.bill.bill_discount));
+      if (d.bill.freight > 0) setFreight(String(d.bill.freight));
+      if (d.bill.additional_charges > 0) setAdditionalCharges(String(d.bill.additional_charges));
+      if (d.bill.notes && !notes.trim()) setNotes(d.bill.notes);
+
+      if (d.items.length > 0) {
+        setRows(
+          d.items.map((it, idx) => {
+            const gstNum = Number(it.gst_percent || 0);
+            const incl = it.price_inclusive === '1';
+            const displayPrice = num(it.unit_price);
+            const baseNet = netFromDisplay(displayPrice, gstNum, incl);
+            return {
+              key: `ai-row-${Date.now()}-${idx}`,
+              name: it.name,
+              product_id: it.product_id > 0 ? String(it.product_id) : '',
+              unit_id: String(it.unit_id || defaultUnitId),
+              quantity: String(it.quantity),
+              unit_price: displayPrice.toFixed(2),
+              base_price: baseNet,
+              discount_percent: String(it.discount_percent ?? 0),
+              gst_percent: ['0', '5', '12', '18', '28'].includes(String(it.gst_percent))
+                ? String(it.gst_percent)
+                : '0',
+              price_inclusive: incl ? '1' : '0',
+              batch_no: it.batch_no || '',
+              expiry_date: it.expiry_date || '',
+            };
+          })
+        );
+      }
+
+      const newItemsCount = d.items.filter((i) => i.is_new_product).length;
+      const newNote =
+        newItemsCount > 0
+          ? ` (${newItemsCount} new product(s) will be created automatically on Save Purchase)`
+          : '';
+      setExtractInfo(
+        `Extracted ${d.items.length} item(s) from bill using ${d.source}${newNote}. Review the rows below and click Save Purchase.`
+      );
+      setExtractWarnings(d.warnings ?? []);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Bill extraction failed.');
+    } finally {
+      setExtracting(false);
     }
-    document.body.appendChild(form);
-    form.submit();
   };
 
   if (isLoading || (isEdit && isEditLoading)) {
@@ -724,9 +889,15 @@ export function PurchaseCreatePage() {
             SR
           </span>
           <div>
-            <div className="text-sm font-bold text-gray-900 dark:text-white leading-tight">Purchase Bill</div>
+            <div className="text-sm font-bold text-gray-900 dark:text-white leading-tight">
+              {importFocus ? 'Import Supplier Bill' : 'Purchase Bill'}
+            </div>
             <div className="text-[11px] text-gray-500 dark:text-gray-400">
-              {isEdit ? 'Edit purchase entry' : 'New purchase entry'}
+              {isEdit
+                ? 'Edit purchase entry'
+                : importFocus
+                  ? 'Upload supplier bill (PDF, photo, CSV, or Excel), auto-extract with AI, and review before saving'
+                  : 'New purchase entry'}
             </div>
           </div>
         </div>
@@ -763,8 +934,47 @@ export function PurchaseCreatePage() {
       </div>
 
       {error && (
-        <div className="mx-4 mt-3 p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs">
-          {error}
+        <div className="mx-4 mt-3 p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs flex flex-wrap items-center justify-between gap-2">
+          <span>{error}</span>
+          {extractNeedsAiKey && (
+            <Link
+              to="/settings/ai"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#8a4b18] text-white font-semibold hover:bg-[#693813]"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> Open Settings → AI Bill Reader
+            </Link>
+          )}
+        </div>
+      )}
+
+      {extractInfo && (
+        <div className="mx-4 mt-3 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs space-y-1.5">
+          <div className="flex items-center gap-1.5 font-semibold">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+            <span>{extractInfo}</span>
+          </div>
+          {unmatchedSupplier && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-emerald-200 dark:border-emerald-800/60">
+              <span>
+                Supplier on bill: <strong>{unmatchedSupplier.name}</strong>
+                {unmatchedSupplier.gstin ? ` (GSTIN: ${unmatchedSupplier.gstin})` : ''} — not yet in Suppliers.
+              </span>
+              <button
+                type="button"
+                disabled={addingSupplier}
+                onClick={handleCreateExtractedSupplier}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0d6efd] hover:bg-[#0b5ed7] text-white font-semibold cursor-pointer disabled:opacity-60"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                {addingSupplier ? 'Adding...' : '+ Add & Select Supplier'}
+              </button>
+            </div>
+          )}
+          {extractWarnings.map((w, idx) => (
+            <div key={idx} className="text-amber-700 dark:text-amber-300">
+              Note: {w}
+            </div>
+          ))}
         </div>
       )}
 
@@ -775,6 +985,54 @@ export function PurchaseCreatePage() {
           saveMut.mutate();
         }}
       >
+        {importFocus && (
+          <div className="mx-4 mt-4 p-4 rounded-xl border-2 border-dashed border-[#0d6efd]/60 bg-blue-50/40 dark:bg-blue-950/20 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#0d6efd]" />
+                <span className="text-sm font-bold text-gray-900 dark:text-white">
+                  Upload Supplier Bill (PDF, Bill Photo, CSV, or Excel)
+                </span>
+              </div>
+              <Link
+                to="/settings/ai"
+                className="text-xs font-medium text-[#0d6efd] hover:underline inline-flex items-center gap-1"
+              >
+                <Sparkles className="w-3.5 h-3.5" /> AI Bill Reader Settings
+              </Link>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png,.webp,.csv,.xls,.xlsx,application/pdf,image/jpeg,image/png,image/webp,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                className="block flex-1 min-w-[240px] text-xs text-gray-700 dark:text-gray-200 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border file:border-gray-300 file:bg-white file:text-xs file:font-semibold hover:file:bg-gray-50"
+              />
+              <button
+                type="button"
+                disabled={extracting}
+                onClick={() => void handleExtractPreview()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#0d6efd] hover:bg-[#0b5ed7] disabled:opacity-60 text-white text-xs font-bold shadow-xs cursor-pointer"
+              >
+                {extracting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Reading bill with AI...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    Extract &amp; Auto-Fill with AI
+                  </>
+                )}
+              </button>
+            </div>
+            <div className="text-[11px] text-gray-600 dark:text-gray-400">
+              Supported: PDF, JPG, PNG, WebP, CSV, XLS, XLSX (up to 15 MB). Extracted supplier, GST, and line items populate the editable table below — verify and click <strong>Save Purchase</strong>.
+            </div>
+          </div>
+        )}
+
         {/* 5-column Metadata Strip (bill-meta-grid) */}
         <div className="p-4 border-b border-[#e6e8ee] dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/40 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
           <div>
@@ -872,11 +1130,12 @@ export function PurchaseCreatePage() {
               </button>
             </div>
 
-            {/* 9-column Items Table */}
+            {/* 10-column Items Table */}
             <div className="border border-[#e6e8ee] dark:border-gray-700 rounded-lg overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="bg-gray-50 dark:bg-gray-700/40 text-[11px] uppercase text-gray-500 border-b border-[#e6e8ee] dark:border-gray-700">
                   <tr>
+                    <th className="text-center px-2 py-2 font-semibold w-11">S.No</th>
                     <th className="text-left px-2.5 py-2 font-semibold min-w-[230px]">Item</th>
                     <th className="text-right px-1.5 py-2 font-semibold w-16">Qty</th>
                     <th className="text-right px-1.5 py-2 font-semibold w-24">Price</th>
@@ -889,11 +1148,14 @@ export function PurchaseCreatePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
-                  {rows.map((row) => {
+                  {rows.map((row, idx) => {
                     const calc = calcRow(row);
 
                     return (
                       <tr key={row.key} className="align-top">
+                        <td className="px-2 py-3.5 text-center font-semibold text-gray-500 dark:text-gray-400 tabular-nums">
+                          {idx + 1}
+                        </td>
                         <td className="px-2.5 py-2">
                           <PurchaseItemCombobox
                             row={row}
@@ -1108,6 +1370,21 @@ export function PurchaseCreatePage() {
                     );
                   })}
                 </tbody>
+                <tfoot className="bg-gray-50/90 dark:bg-gray-700/50 border-t border-[#e6e8ee] dark:border-gray-700 font-bold text-gray-900 dark:text-white">
+                  <tr>
+                    <td colSpan={2} className="px-3 py-2.5 text-right text-[11px] uppercase tracking-wide text-gray-600 dark:text-gray-300">
+                      Total ({rows.length} {rows.length === 1 ? 'item' : 'items'})
+                    </td>
+                    <td className="px-2 py-2.5 text-right tabular-nums text-[#8a4b18] dark:text-[#f6d365]">
+                      {Number(summary.totalQty.toFixed(4))}
+                    </td>
+                    <td colSpan={5} className="px-2 py-2.5" />
+                    <td className="px-2 py-2.5 text-right tabular-nums whitespace-nowrap">
+                      {summary.linesTotal.toFixed(2)}
+                    </td>
+                    <td className="px-1 py-2.5" />
+                  </tr>
+                </tfoot>
               </table>
             </div>
 
@@ -1137,33 +1414,53 @@ export function PurchaseCreatePage() {
                 />
               </div>
 
+              {!importFocus && (
               <div className="p-3 rounded-lg border border-[#e6e8ee] dark:border-gray-700 bg-gray-50/60 dark:bg-gray-700/20 space-y-2">
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-200">
-                  Supplier bill (PDF, CSV, Excel)
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-gray-700 dark:text-gray-200">
+                    Supplier bill (PDF, Bill Photo, CSV, Excel)
+                  </label>
+                  <Link
+                    to="/settings/ai"
+                    className="text-[11px] font-medium text-[#0d6efd] hover:underline inline-flex items-center gap-1"
+                  >
+                    <Sparkles className="w-3 h-3" /> AI Bill Reader Settings
+                  </Link>
+                </div>
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".pdf,.csv,.xls,.xlsx,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp,.csv,.xls,.xlsx,application/pdf,image/jpeg,image/png,image/webp,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                   className="block w-full text-xs text-gray-600 dark:text-gray-300 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border file:border-gray-300 file:bg-white file:text-xs file:font-medium hover:file:bg-gray-50"
                 />
                 <div className="text-[11px] text-gray-500 dark:text-gray-400">
-                  To auto-fill supplier/items/GST from the bill, click <strong>Extract &amp; Review</strong>.
-                  &quot;Save Purchase&quot; only attaches the file; it does not extract details.
+                  Select a supplier GST PDF or photo bill and click <strong>Extract &amp; Auto-Fill with AI</strong> to populate Supplier, Bill No., GST, and Item Details automatically.
                 </div>
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <button
                     type="button"
-                    onClick={handleExtractPreview}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#0d6efd] text-[#0d6efd] hover:bg-blue-50 dark:hover:bg-blue-950/30 text-xs font-medium cursor-pointer"
+                    disabled={extracting}
+                    onClick={() => void handleExtractPreview()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0d6efd] hover:bg-[#0b5ed7] disabled:opacity-60 text-white text-xs font-semibold shadow-xs cursor-pointer"
                   >
-                    <Sparkles className="w-3.5 h-3.5" /> Extract &amp; Review
+                    {extracting ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        Reading bill with AI...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-3.5 h-3.5" />
+                        Extract &amp; Auto-Fill with AI
+                      </>
+                    )}
                   </button>
                   <span className="text-[11px] text-gray-500 dark:text-gray-400">
-                    Extract opens editable preview before creating purchase.
+                    Populates the Item Details table above for instant review before saving.
                   </span>
                 </div>
               </div>
+              )}
             </div>
           </div>
 

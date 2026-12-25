@@ -12,6 +12,8 @@ use App\Models\PurchaseOrder;
 use App\Models\PurchaseReturn;
 use App\Models\Sale;
 use App\Models\Supplier;
+use App\Services\AiBillReaderService;
+use App\Services\PurchaseImportService;
 use Throwable;
 
 final class PurchaseApiController extends ApiController
@@ -573,5 +575,230 @@ final class PurchaseApiController extends ApiController
         } catch (Throwable $e) {
             $this->jsonResponse(['ok' => false, 'message' => 'Payment could not be saved: ' . $e->getMessage()], 422);
         }
+    }
+
+    public function extractBill(Request $request): void
+    {
+        $this->verifyApiCsrf();
+        $pdo = $this->db();
+        $this->requireApiPermission($pdo, 'purchases.create');
+
+        $file = $_FILES['bill_file'] ?? null;
+        if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Select a supplier bill file (PDF, image, CSV, or Excel) first.'], 422);
+        }
+        if ((int) ($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+            $this->jsonResponse(['ok' => false, 'message' => 'File upload failed (error code ' . (int) $file['error'] . ').'], 422);
+        }
+
+        $size = (int) ($file['size'] ?? 0);
+        if ($size <= 0 || $size > 15 * 1024 * 1024) {
+            $this->jsonResponse(['ok' => false, 'message' => 'Supplier bill must be between 1 byte and 15 MB.'], 422);
+        }
+
+        $tmpName = (string) ($file['tmp_name'] ?? '');
+        $originalName = (string) ($file['name'] ?? 'bill.pdf');
+        $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $mime = $tmpName !== '' ? (string) $finfo->file($tmpName) : '';
+
+        $isSpreadsheet = in_array($ext, ['csv', 'xls', 'xlsx'], true);
+        $isPdf = $ext === 'pdf' || $mime === 'application/pdf';
+        $isImage = in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)
+            || in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true);
+
+        if (!$isSpreadsheet && !$isPdf && !$isImage) {
+            $this->jsonResponse([
+                'ok' => false,
+                'message' => 'Unsupported file format. Upload a PDF, JPG, PNG, WebP, CSV, or Excel file.',
+            ], 422);
+        }
+
+        try {
+            $sourceLabel = 'Spreadsheet';
+            $billMeta = [
+                'supplier_bill_no' => '',
+                'purchase_date' => '',
+                'gst_applicable' => '1',
+                'bill_discount' => 0.0,
+                'freight' => 0.0,
+                'additional_charges' => 0.0,
+                'notes' => '',
+            ];
+            $supplierRaw = [
+                'name' => '',
+                'gstin' => '',
+                'phone' => '',
+                'address' => '',
+                'state' => '',
+                'state_code' => '',
+            ];
+            $rawItems = [];
+            $warnings = [];
+
+            if ($isSpreadsheet) {
+                $parsed = PurchaseImportService::parse($tmpName, $ext);
+                $supplierRaw = array_merge($supplierRaw, $parsed['supplier']);
+                $rawItems = $parsed['items'];
+                $warnings = $parsed['warnings'];
+            } else {
+                $ai = new AiBillReaderService($pdo);
+                if (!$ai->isConfigured()) {
+                    $this->jsonResponse([
+                        'ok' => false,
+                        'needs_ai_key' => true,
+                        'message' => 'AI Bill Reader is not configured yet. Open Settings → AI Bill Reader and save your OpenAI API key (sk-...) to read PDF and image bills automatically.',
+                    ], 422);
+                }
+                $effectiveMime = $isPdf ? 'application/pdf' : (in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true) ? $mime : 'image/jpeg');
+                $extracted = $ai->extractFromFile($tmpName, $originalName, $effectiveMime);
+                $sourceLabel = $extracted['model'];
+                $supplierRaw = array_merge($supplierRaw, $extracted['supplier']);
+                $billMeta = array_merge($billMeta, $extracted['bill']);
+                $rawItems = $extracted['items'];
+                $warnings = $extracted['warnings'];
+            }
+
+            // Match supplier against existing suppliers
+            $matchedSupplier = null;
+            if (!empty($supplierRaw['gstin'])) {
+                $matchedSupplier = Supplier::findByGstin($pdo, (string) $supplierRaw['gstin']);
+            }
+            if ($matchedSupplier === null && (!empty($supplierRaw['name']) || !empty($supplierRaw['phone']))) {
+                $matchedSupplier = Supplier::findByNameOrPhone(
+                    $pdo,
+                    (string) ($supplierRaw['name'] ?? ''),
+                    (string) ($supplierRaw['phone'] ?? '')
+                );
+            }
+
+            // Load products and units for smart matching
+            $products = Purchase::productOptions($pdo);
+            $units = $pdo->query('SELECT id, name, symbol, conversion_to_base FROM units WHERE status = 1 ORDER BY id')->fetchAll();
+
+            $matchedItems = [];
+            foreach ($rawItems as $item) {
+                $itemName = trim((string) ($item['name'] ?? ''));
+                if ($itemName === '') {
+                    continue;
+                }
+                $matchedProduct = $this->matchProductOption($itemName, $products);
+                $unitId = $this->matchUnitId((string) ($item['unit'] ?? ''), $units, $matchedProduct);
+
+                $matchedItems[] = [
+                    'name' => $matchedProduct !== null ? (string) $matchedProduct['name'] : $itemName,
+                    'raw_name' => $itemName,
+                    'product_id' => $matchedProduct !== null ? (int) $matchedProduct['id'] : 0,
+                    'is_new_product' => $matchedProduct === null,
+                    'hsn_code' => trim((string) ($item['hsn_code'] ?? '')),
+                    'unit_id' => $unitId,
+                    'unit_label' => trim((string) ($item['unit'] ?? '')),
+                    'quantity' => (float) ($item['quantity'] ?? 1),
+                    'unit_price' => (float) ($item['unit_price'] ?? 0),
+                    'price_inclusive' => (string) ($item['price_inclusive'] ?? '0') === '1' ? '1' : '0',
+                    'discount_percent' => (float) ($item['discount_percent'] ?? 0),
+                    'gst_percent' => (string) ($item['gst_percent'] ?? ($matchedProduct['gst_percent'] ?? '0')),
+                    'batch_no' => trim((string) ($item['batch_no'] ?? '')),
+                    'expiry_date' => trim((string) ($item['expiry_date'] ?? '')),
+                ];
+            }
+
+            AuditLog::log(
+                $pdo,
+                Auth::id(),
+                'extract',
+                'purchases',
+                $originalName,
+                'Extracted ' . count($matchedItems) . ' purchase item(s) via ' . $sourceLabel
+            );
+
+            $this->jsonResponse([
+                'ok' => true,
+                'message' => 'Extracted ' . count($matchedItems) . ' item(s) using ' . $sourceLabel . '.',
+                'data' => [
+                    'source' => $sourceLabel,
+                    'matched_supplier_id' => $matchedSupplier !== null ? (int) $matchedSupplier['id'] : 0,
+                    'matched_supplier_name' => $matchedSupplier !== null ? (string) $matchedSupplier['name'] : '',
+                    'supplier' => $supplierRaw,
+                    'bill' => $billMeta,
+                    'items' => $matchedItems,
+                    'warnings' => $warnings,
+                ],
+            ]);
+        } catch (Throwable $e) {
+            $this->jsonResponse([
+                'ok' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    /**
+     * @param array<int,array<string,mixed>> $products
+     * @return array<string,mixed>|null
+     */
+    private function matchProductOption(string $rawName, array $products): ?array
+    {
+        $lower = mb_strtolower(trim($rawName));
+        $norm = preg_replace('/[^a-z0-9]+/u', '', $lower) ?? '';
+        foreach ($products as $p) {
+            $pName = mb_strtolower(trim((string) ($p['name'] ?? '')));
+            if ($pName === $lower) {
+                return $p;
+            }
+        }
+        if ($norm !== '') {
+            foreach ($products as $p) {
+                $pNorm = preg_replace('/[^a-z0-9]+/u', '', mb_strtolower((string) ($p['name'] ?? ''))) ?? '';
+                if ($pNorm !== '' && $pNorm === $norm) {
+                    return $p;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @param array<int,array<string,mixed>> $units
+     * @param array<string,mixed>|null $matchedProduct
+     */
+    private function matchUnitId(string $rawUnit, array $units, ?array $matchedProduct): int
+    {
+        $clean = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '', $rawUnit) ?? ''));
+        $aliasMap = [
+            'kg' => 'kg', 'kgs' => 'kg', 'kilogram' => 'kg', 'kilograms' => 'kg', 'kilo' => 'kg',
+            'g' => 'g', 'gm' => 'g', 'gms' => 'g', 'gram' => 'g', 'grams' => 'g',
+            '100g' => '100g', '100gm' => '100g', '100gram' => '100g',
+            '250g' => '250g', '250gm' => '250g', '250gram' => '250g',
+            '500g' => '500g', '500gm' => '500g', '500gram' => '500g',
+            '1000g' => '1000g', '1000gm' => '1000g',
+            '20g' => '20g', '25g' => '25g', '50g' => '50g',
+            'pkt' => 'pkt', 'pack' => 'pkt', 'packet' => 'pkt', 'packets' => 'pkt', 'pouch' => 'pkt',
+            'box' => 'box', 'boxes' => 'box', 'ctn' => 'box', 'carton' => 'box', 'tin' => 'box', 'bag' => 'box', 'bags' => 'box',
+            'pc' => 'pc', 'pcs' => 'pc', 'nos' => 'pc', 'no' => 'pc', 'piece' => 'pc', 'pieces' => 'pc', 'unit' => 'pc',
+        ];
+        $targetSymbol = $aliasMap[$clean] ?? $clean;
+
+        if ($targetSymbol !== '') {
+            foreach ($units as $u) {
+                $sym = strtolower(trim((string) ($u['symbol'] ?? '')));
+                $uName = strtolower(trim((string) ($u['name'] ?? '')));
+                if ($sym === $targetSymbol || $uName === $targetSymbol) {
+                    return (int) $u['id'];
+                }
+            }
+        }
+
+        if ($matchedProduct !== null && !empty($matchedProduct['base_unit_id'])) {
+            return (int) $matchedProduct['base_unit_id'];
+        }
+
+        // Default to Kilogram (kg) if available for wholesale dry-fruit purchase bills, else first unit
+        foreach ($units as $u) {
+            if (strtolower((string) ($u['symbol'] ?? '')) === 'kg') {
+                return (int) $u['id'];
+            }
+        }
+        return isset($units[0]['id']) ? (int) $units[0]['id'] : 1;
     }
 }

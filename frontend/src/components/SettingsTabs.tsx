@@ -10,6 +10,7 @@ import {
   MessageCircle,
   Percent,
   Printer,
+  Sparkles,
   Star,
   Store,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ export type SettingsTabKey =
   | 'rewards'
   | 'printer'
   | 'payment-methods'
+  | 'ai'
   | 'whatsapp';
 
 const TABS: Array<{ key: SettingsTabKey; label: string; to: string; icon: React.ComponentType<{ className?: string }> }> = [
@@ -38,6 +40,7 @@ const TABS: Array<{ key: SettingsTabKey; label: string; to: string; icon: React.
   { key: 'rewards', label: 'Reward Points', to: '/settings/rewards', icon: Star },
   { key: 'printer', label: 'Printer Settings', to: '/settings/printer', icon: Printer },
   { key: 'payment-methods', label: 'Payment Methods', to: '/settings/payment-methods', icon: CreditCard },
+  { key: 'ai', label: 'AI Bill Reader', to: '/settings/ai', icon: Sparkles },
   { key: 'whatsapp', label: 'WhatsApp Cloud API', to: '/whatsapp/settings', icon: MessageCircle },
 ];
 

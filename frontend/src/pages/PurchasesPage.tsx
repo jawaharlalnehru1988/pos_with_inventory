@@ -139,12 +139,12 @@ export function PurchasesPage({ initialView: _initialView = 'list' }: { initialV
         </div>
         {perms.create && (
           <div className="flex flex-wrap items-center gap-2">
-            <a
-              href={`${LEGACY_ORIGIN}/purchases/import`}
+            <Link
+              to="/purchases/import"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#0d6efd] text-[#0d6efd] hover:bg-blue-50 dark:hover:bg-blue-950/30 text-xs font-semibold"
             >
               <FileUp className="w-3.5 h-3.5" /> Import Supplier Bill
-            </a>
+            </Link>
             <Link
               to="/purchases/new"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0d6efd] hover:bg-[#0b5ed7] text-white text-xs font-semibold shadow-xs"

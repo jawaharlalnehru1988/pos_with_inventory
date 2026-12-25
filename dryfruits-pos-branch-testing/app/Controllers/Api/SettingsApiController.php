@@ -13,6 +13,7 @@ use App\Models\PaymentMethod;
 use App\Models\Reward;
 use App\Models\TaxRate;
 use App\Models\WhatsAppMessage;
+use App\Services\AiBillReaderService;
 use App\Services\BackupService;
 use App\Services\FinancialYearService;
 use App\Services\GstinLookupService;
@@ -1174,5 +1175,88 @@ final class SettingsApiController extends ApiController
                 'filters' => $filters,
             ],
         ]);
+    }
+
+    // -------------------------------------------------------------------------
+    // 15. AI BILL READER (GPT-6.1 TERRA)
+    // -------------------------------------------------------------------------
+
+    public function aiBillReader(Request $request): void
+    {
+        $pdo = $this->db();
+        $this->requireApiPermission($pdo, 'settings.view');
+
+        $service = new AiBillReaderService($pdo);
+        $cfg = $service->config();
+        $models = [];
+        foreach (AiBillReaderService::SUPPORTED_MODELS as $code => $label) {
+            $models[] = ['id' => $code, 'label' => $label];
+        }
+
+        $this->jsonResponse([
+            'ok' => true,
+            'data' => [
+                'enabled' => $cfg['enabled'] === '1',
+                'model' => $cfg['model'],
+                'has_key' => $cfg['api_key'] !== '',
+                'masked_key' => $service->maskedKey(),
+                'models' => $models,
+                'can_edit' => Auth::hasPermission($pdo, 'settings.edit') && BranchContext::support($pdo) === null,
+            ],
+        ]);
+    }
+
+    public function saveAiBillReader(Request $request): void
+    {
+        $this->verifyApiCsrf();
+        $pdo = $this->db();
+        $this->requireApiPermission($pdo, 'settings.edit');
+
+        $body = $this->jsonBody();
+        $enabled = !empty($body['enabled']);
+        $model = trim((string) ($body['model'] ?? AiBillReaderService::DEFAULT_MODEL));
+        $apiKey = isset($body['api_key']) ? trim((string) $body['api_key']) : null;
+        $clearKey = !empty($body['clear_key']);
+
+        $service = new AiBillReaderService($pdo);
+        $service->saveConfig($enabled, $model, $apiKey, $clearKey);
+
+        AuditLog::log($pdo, Auth::id(), 'update', 'settings', 'ai_bill_reader', 'AI Bill Reader settings updated (' . $model . ')');
+        $this->jsonResponse([
+            'ok' => true,
+            'message' => 'AI Bill Reader settings saved successfully.',
+            'data' => [
+                'has_key' => $service->config()['api_key'] !== '',
+                'masked_key' => $service->maskedKey(),
+                'model' => $service->config()['model'],
+                'enabled' => $service->config()['enabled'] === '1',
+            ],
+        ]);
+    }
+
+    public function testAiBillReader(Request $request): void
+    {
+        $this->verifyApiCsrf();
+        $pdo = $this->db();
+        $this->requireApiPermission($pdo, 'settings.edit');
+
+        $body = $this->jsonBody();
+        $overrideKey = isset($body['api_key']) ? trim((string) $body['api_key']) : null;
+        $overrideModel = isset($body['model']) ? trim((string) $body['model']) : null;
+
+        try {
+            $service = new AiBillReaderService($pdo);
+            $res = $service->testConnection($overrideKey, $overrideModel);
+            $this->jsonResponse([
+                'ok' => true,
+                'message' => 'Connected to OpenAI (' . $res['model'] . ') in ' . $res['latency_ms'] . ' ms.',
+                'data' => $res,
+            ]);
+        } catch (Throwable $e) {
+            $this->jsonResponse([
+                'ok' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
     }
 }

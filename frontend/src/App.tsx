@@ -176,6 +176,7 @@ function ProtectedRoutes() {
         <Route path="/purchases" element={<PurchasesPage initialView="list" />} />
         <Route path="/purchases/new" element={<PurchaseCreatePage />} />
         <Route path="/purchases/create" element={<PurchaseCreatePage />} />
+        <Route path="/purchases/import" element={<PurchaseCreatePage importFocus={true} />} />
         <Route path="/purchases/:id/edit" element={<PurchaseCreatePage />} />
         <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
         <Route path="/purchase-order" element={<PurchaseOrdersPage />} />
@@ -240,6 +241,7 @@ function ProtectedRoutes() {
         <Route path="/settings/rewards" element={<SettingsPage initialTab="rewards" />} />
         <Route path="/settings/printer" element={<SettingsPage initialTab="printer" />} />
         <Route path="/settings/payment-methods" element={<SettingsPage initialTab="payment-methods" />} />
+        <Route path="/settings/ai" element={<SettingsPage initialTab="ai" />} />
         <Route path="/whatsapp/settings" element={<SettingsPage initialTab="whatsapp" />} />
         <Route path="/whatsapp/logs" element={<WhatsAppLogsPage />} />
         <Route path="/backup" element={<BackupRestorePage />} />
