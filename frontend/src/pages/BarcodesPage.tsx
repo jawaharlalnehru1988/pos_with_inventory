@@ -475,6 +475,7 @@ export function BarcodesPage() {
           <table className="w-full text-xs sm:text-sm">
             <thead className="bg-gray-50/70 dark:bg-gray-700/40 border-b border-[#e6e8ee] dark:border-gray-700">
               <tr>
+                <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                 <th className="w-9 px-3 py-2.5">
                   <input
                     type="checkbox"
@@ -497,18 +498,18 @@ export function BarcodesPage() {
             <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
               {isLoading ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-8 text-center text-gray-400">
+                  <td colSpan={11} className="px-4 py-8 text-center text-gray-400">
                     Loading barcodes...
                   </td>
                 </tr>
               ) : paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-8 text-center text-gray-400">
+                  <td colSpan={11} className="px-4 py-8 text-center text-gray-400">
                     No barcode targets found.
                   </td>
                 </tr>
               ) : (
-                paginated.map((row) => {
+                paginated.map((row, idx) => {
                   const key = `${row.scope}:${row.target_id}`;
                   const savedBarcode = (row.barcode ?? '').trim();
                   const draftVal = draftBarcodes[key] ?? savedBarcode;
@@ -534,6 +535,7 @@ export function BarcodesPage() {
 
                   return (
                     <tr key={key} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{startIdx + idx + 1}</td>
                       <td className="px-3 py-2.5">
                         <input
                           type="checkbox"

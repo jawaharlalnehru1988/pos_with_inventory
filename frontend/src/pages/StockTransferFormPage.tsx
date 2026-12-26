@@ -293,6 +293,7 @@ export function StockTransferFormPage() {
             <table className="w-full text-xs">
               <thead className="bg-gray-50/70 dark:bg-gray-700/40 text-[11px] uppercase tracking-wide text-gray-500 border-b border-[#e6e8ee] dark:border-gray-700">
                 <tr>
+                  <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-2.5 min-w-[220px]">
                     Product <span className="text-red-500">*</span>
                   </th>
@@ -326,6 +327,7 @@ export function StockTransferFormPage() {
 
                   return (
                     <tr key={idx}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2">
                         <select
                           required

@@ -279,6 +279,7 @@ export function BackupRestorePage() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 dark:bg-gray-700/50 border-y border-[#e6e8ee] dark:border-gray-700">
               <tr>
+                <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                 <SortTh label="Created" sortKey="created_at" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                 <SortTh label="Filename" sortKey="filename" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                 <SortTh label="Type" sortKey="backup_type" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
@@ -291,15 +292,16 @@ export function BackupRestorePage() {
             <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
               {isLoading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-gray-400">Loading backups...</td>
+                  <td colSpan={8} className="px-4 py-10 text-center text-gray-400">Loading backups...</td>
                 </tr>
               ) : pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-gray-400">No database backups recorded yet.</td>
+                  <td colSpan={8} className="px-4 py-10 text-center text-gray-400">No database backups recorded yet.</td>
                 </tr>
               ) : (
-                pageRows.map((r) => (
+                pageRows.map((r, idx) => (
                   <tr key={r.id} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/30">
+                    <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{(safePage - 1) * perPage + idx + 1}</td>
                     <td className="px-4 py-2.5 whitespace-nowrap text-xs">{r.created_at}</td>
                     <td className="px-4 py-2.5 font-mono text-xs font-medium">{r.filename}</td>
                     <td className="px-4 py-2.5 capitalize">{r.backup_type || 'manual'}</td>

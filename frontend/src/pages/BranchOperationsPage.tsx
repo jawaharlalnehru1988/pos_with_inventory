@@ -255,6 +255,7 @@ function BranchOperationsIndex() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-[11px] uppercase tracking-wide text-gray-500">
                 <tr>
+                  <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="px-4 py-2.5 text-left font-semibold">Branch</th>
                   <th className="px-4 py-2.5 text-left font-semibold">Hub user</th>
                   <th className="px-4 py-2.5 text-left font-semibold">Reason</th>
@@ -265,6 +266,7 @@ function BranchOperationsIndex() {
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {activeSessions.map((s, idx) => (
                   <tr key={`a-${idx}`} className="bg-amber-50/70 dark:bg-amber-900/20">
+                    <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                     <td className="px-4 py-2.5 font-medium">{s.location}</td>
                     <td className="px-4 py-2.5">{s.hub_user_name}</td>
                     <td className="px-4 py-2.5">{s.reason}</td>
@@ -274,6 +276,7 @@ function BranchOperationsIndex() {
                 ))}
                 {pastSessions.map((s, idx) => (
                   <tr key={`p-${idx}`}>
+                    <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{activeSessions.length + idx + 1}</td>
                     <td className="px-4 py-2.5">{s.location}</td>
                     <td className="px-4 py-2.5">{s.hub_user_name}</td>
                     <td className="px-4 py-2.5">{s.reason}</td>
@@ -471,6 +474,7 @@ function BranchDetailView({ branchId }: { branchId: number }) {
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 dark:bg-gray-700/50 text-[11px] uppercase tracking-wide text-gray-500">
                   <tr>
+                    <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                     <th className="px-4 py-2.5 text-left font-semibold">Date</th>
                     <th className="px-4 py-2.5 text-left font-semibold">Type</th>
                     <th className="px-4 py-2.5 text-left font-semibold">Number</th>
@@ -482,13 +486,14 @@ function BranchDetailView({ branchId }: { branchId: number }) {
                 <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                   {d.transactions.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-6 text-center text-gray-400">
+                      <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
                         No transactions recorded for this branch yet.
                       </td>
                     </tr>
                   ) : (
                     d.transactions.map((t, i) => (
                       <tr key={i}>
+                        <td className="px-3 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{i + 1}</td>
                         <td className="px-4 py-2 whitespace-nowrap text-xs">{t.txn_date}</td>
                         <td className="px-4 py-2 capitalize">{t.type}</td>
                         <td className="px-4 py-2 font-mono text-xs">{t.number}</td>
@@ -509,6 +514,7 @@ function BranchDetailView({ branchId }: { branchId: number }) {
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 dark:bg-gray-700/50 text-[11px] uppercase tracking-wide text-gray-500">
                   <tr>
+                    <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                     <th className="px-4 py-2.5 text-left font-semibold">No.</th>
                     <th className="px-4 py-2.5 text-left font-semibold">From</th>
                     <th className="px-4 py-2.5 text-left font-semibold">To</th>
@@ -519,11 +525,12 @@ function BranchDetailView({ branchId }: { branchId: number }) {
                 <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                   {d.transfers.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-6 text-center text-gray-400">No branch transfers yet.</td>
+                      <td colSpan={6} className="px-4 py-6 text-center text-gray-400">No branch transfers yet.</td>
                     </tr>
                   ) : (
-                    d.transfers.slice(0, 10).map((t) => (
+                    d.transfers.slice(0, 10).map((t, idx) => (
                       <tr key={t.id}>
+                        <td className="px-3 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                         <td className="px-4 py-2 font-semibold">{t.transfer_no}</td>
                         <td className="px-4 py-2">{t.from_location}</td>
                         <td className="px-4 py-2">{t.to_location}</td>
@@ -549,6 +556,7 @@ function BranchDetailView({ branchId }: { branchId: number }) {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-[11px] uppercase tracking-wide text-gray-500">
                 <tr>
+                  <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="px-4 py-2.5 text-left font-semibold">Product</th>
                   <th className="px-4 py-2.5 text-left font-semibold">SKU</th>
                   <th className="px-4 py-2.5 text-right font-semibold">Quantity</th>
@@ -558,11 +566,12 @@ function BranchDetailView({ branchId }: { branchId: number }) {
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {d.stock.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-gray-400">No stock found at this location.</td>
+                    <td colSpan={5} className="px-4 py-8 text-center text-gray-400">No stock found at this location.</td>
                   </tr>
                 ) : (
                   d.stock.map((s, i) => (
                     <tr key={i}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{i + 1}</td>
                       <td className="px-4 py-2.5 font-semibold">{s.product_name || s.name || '—'}</td>
                       <td className="px-4 py-2.5 font-mono text-xs">{s.sku || '—'}</td>
                       <td className="px-4 py-2.5 text-right">
@@ -584,6 +593,7 @@ function BranchDetailView({ branchId }: { branchId: number }) {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-[11px] uppercase tracking-wide text-gray-500">
                 <tr>
+                  <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="px-4 py-2.5 text-left font-semibold">Account</th>
                   <th className="px-4 py-2.5 text-left font-semibold">Type</th>
                   <th className="px-4 py-2.5 text-right font-semibold">Balance</th>
@@ -592,11 +602,12 @@ function BranchDetailView({ branchId }: { branchId: number }) {
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {d.accounts.length === 0 ? (
                   <tr>
-                    <td colSpan={3} className="px-4 py-8 text-center text-gray-400">No branch accounts found.</td>
+                    <td colSpan={4} className="px-4 py-8 text-center text-gray-400">No branch accounts found.</td>
                   </tr>
                 ) : (
                   d.accounts.map((a, i) => (
                     <tr key={i}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{i + 1}</td>
                       <td className="px-4 py-2.5 font-semibold">{a.name || a.account_name || '—'}</td>
                       <td className="px-4 py-2.5 capitalize">{a.type || '—'}</td>
                       <td className="px-4 py-2.5 text-right font-medium">{rsMoney(Number(a.balance ?? 0))}</td>
@@ -615,6 +626,7 @@ function BranchDetailView({ branchId }: { branchId: number }) {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-[11px] uppercase tracking-wide text-gray-500">
                 <tr>
+                  <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="px-4 py-2.5 text-left font-semibold">Name</th>
                   <th className="px-4 py-2.5 text-left font-semibold">Username</th>
                   <th className="px-4 py-2.5 text-left font-semibold">Role</th>
@@ -625,11 +637,12 @@ function BranchDetailView({ branchId }: { branchId: number }) {
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {d.users.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-gray-400">No users assigned to this branch.</td>
+                    <td colSpan={6} className="px-4 py-8 text-center text-gray-400">No users assigned to this branch.</td>
                   </tr>
                 ) : (
-                  d.users.map((u) => (
+                  d.users.map((u, idx) => (
                     <tr key={u.id}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2.5 font-semibold">{u.name}</td>
                       <td className="px-4 py-2.5 font-mono text-xs">{u.username}</td>
                       <td className="px-4 py-2.5">{u.role_name || '—'}</td>

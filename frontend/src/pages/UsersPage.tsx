@@ -217,6 +217,7 @@ export function UsersPage() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 dark:bg-gray-700/50 border-y border-[#e6e8ee] dark:border-gray-700">
               <tr>
+                <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                 <SortTh label="Name" sortKey="name" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                 <SortTh label="Username" sortKey="username" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                 <SortTh label="Branch" sortKey="location_name" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
@@ -232,19 +233,20 @@ export function UsersPage() {
             <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
               {isLoading ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-10 text-center text-gray-400">Loading users...</td>
+                  <td colSpan={11} className="px-4 py-10 text-center text-gray-400">Loading users...</td>
                 </tr>
               ) : pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-10 text-center text-gray-400">No users found.</td>
+                  <td colSpan={11} className="px-4 py-10 text-center text-gray-400">No users found.</td>
                 </tr>
               ) : (
-                pageRows.map((r) => {
+                pageRows.map((r, idx) => {
                   const isActive = Number(r.status) === 1;
                   const activeCount = Number(activeCounts[String(r.id)] ?? 0);
                   const multiApproved = Number(r.allow_multiple_logins || 0) === 1;
                   return (
                     <tr key={r.id} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/30">
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{(safePage - 1) * perPage + idx + 1}</td>
                       <td className="px-4 py-2.5 font-semibold text-gray-900 dark:text-white">{r.name}</td>
                       <td className="px-4 py-2.5 font-mono text-xs text-gray-700 dark:text-gray-200">{r.username}</td>
                       <td className="px-4 py-2.5 text-gray-700 dark:text-gray-300">{r.location_name || 'Head office'}</td>

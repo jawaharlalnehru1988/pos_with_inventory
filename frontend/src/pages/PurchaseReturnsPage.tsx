@@ -119,6 +119,7 @@ export function PurchaseReturnsPage() {
           <table className="w-full text-xs sm:text-sm">
             <thead className="bg-gray-50 dark:bg-gray-700/40 text-xs text-gray-500 dark:text-gray-400 border-b border-[#e6e8ee] dark:border-gray-700">
               <tr>
+                <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                 <th className="text-left px-4 py-2.5 font-semibold">Return</th>
                 <th className="text-left px-3 py-2.5 font-semibold">Date</th>
                 <th className="text-left px-3 py-2.5 font-semibold">Purchase</th>
@@ -133,19 +134,20 @@ export function PurchaseReturnsPage() {
             <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
               {isLoading ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-gray-400">
+                  <td colSpan={10} className="px-4 py-8 text-center text-gray-400">
                     Loading purchase returns...
                   </td>
                 </tr>
               ) : paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-gray-400">
+                  <td colSpan={10} className="px-4 py-8 text-center text-gray-400">
                     No purchase returns found.
                   </td>
                 </tr>
               ) : (
-                paginated.map((row) => (
+                paginated.map((row, idx) => (
                   <tr key={row.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                    <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{startIdx + idx + 1}</td>
                     <td className="px-4 py-2.5 font-semibold whitespace-nowrap">{row.return_no}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap">{formatDateShort(row.return_date)}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap">{row.purchase_no}</td>
@@ -218,6 +220,7 @@ export function PurchaseReturnsPage() {
               <table className="w-full border border-[#e6e8ee] dark:border-gray-700">
                 <thead className="bg-gray-50 dark:bg-gray-700/50">
                   <tr>
+                    <th className="text-center px-3 py-2 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                     <th className="text-left px-3 py-2">Item</th>
                     <th className="text-right px-2 py-2">Qty</th>
                     <th className="text-right px-2 py-2">Rate</th>
@@ -225,8 +228,9 @@ export function PurchaseReturnsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
-                  {detailRes.data.items.map((it) => (
+                  {detailRes.data.items.map((it, idx) => (
                     <tr key={it.id}>
+                      <td className="px-3 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-3 py-2 font-medium">{it.product_name || 'Item'}</td>
                       <td className="px-2 py-2 text-right">{it.quantity}</td>
                       <td className="px-2 py-2 text-right">{rsMoney(it.unit_price)}</td>

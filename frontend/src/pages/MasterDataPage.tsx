@@ -187,6 +187,7 @@ export function MasterDataPage({ initialTab = 'categories' }: { initialTab?: Tab
         <table className="w-full text-sm">
           <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
             <tr>
+              <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
               <th className="text-left px-4 py-3 font-semibold">Name</th>
               {tab === 'categories' && <th className="text-right px-4 py-3 font-semibold">Category Discount</th>}
               {tab === 'units' && (
@@ -201,11 +202,12 @@ export function MasterDataPage({ initialTab = 'categories' }: { initialTab?: Tab
           <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
             {isLoading ? (
               <tr>
-                <td colSpan={4} className="px-4 py-8 text-center text-gray-400">Loading...</td>
+                <td colSpan={tab === 'units' ? 5 : tab === 'categories' ? 4 : 3} className="px-4 py-8 text-center text-gray-400">Loading...</td>
               </tr>
             ) : tab === 'categories' ? (
-              categories.map((c) => (
+              categories.map((c, idx) => (
                 <tr key={c.id}>
+                  <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                   <td className="px-4 py-2.5 font-semibold">{c.name}</td>
                   <td className="px-4 py-2.5 text-right">{Number(c.label_discount_percent ?? 0)}%</td>
                   <td className="px-4 py-2.5 text-right">
@@ -219,8 +221,9 @@ export function MasterDataPage({ initialTab = 'categories' }: { initialTab?: Tab
                 </tr>
               ))
             ) : tab === 'brands' ? (
-              brands.map((b) => (
+              brands.map((b, idx) => (
                 <tr key={b.id}>
+                  <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                   <td className="px-4 py-2.5 font-semibold">{b.name}</td>
                   <td className="px-4 py-2.5 text-right">
                     <button
@@ -233,8 +236,9 @@ export function MasterDataPage({ initialTab = 'categories' }: { initialTab?: Tab
                 </tr>
               ))
             ) : (
-              units.map((u) => (
+              units.map((u, idx) => (
                 <tr key={u.id}>
+                  <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                   <td className="px-4 py-2.5 font-semibold">{u.name}</td>
                   <td className="px-4 py-2.5 font-mono text-xs">{u.symbol}</td>
                   <td className="px-4 py-2.5 text-right">{Number(u.conversion_to_base)} g</td>

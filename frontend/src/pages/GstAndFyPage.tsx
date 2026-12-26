@@ -105,6 +105,7 @@ export function GstAndFyPage({ initialTab = 'gst' }: { initialTab?: 'gst' | 'fy'
                 <table className="w-full text-sm">
                   <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                     <tr>
+                      <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                       <th className="text-left px-4 py-3 font-semibold">Financial Year</th>
                       <th className="text-left px-4 py-3 font-semibold">Start</th>
                       <th className="text-left px-4 py-3 font-semibold">End</th>
@@ -112,8 +113,9 @@ export function GstAndFyPage({ initialTab = 'gst' }: { initialTab?: 'gst' | 'fy'
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
-                    {(fyRes?.data.years ?? []).map((y) => (
+                    {(fyRes?.data.years ?? []).map((y, idx) => (
                       <tr key={y.id}>
+                        <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                         <td className="px-4 py-2.5 font-semibold">{y.label}</td>
                         <td className="px-4 py-2.5 text-xs">{y.start_date}</td>
                         <td className="px-4 py-2.5 text-xs">{y.end_date}</td>

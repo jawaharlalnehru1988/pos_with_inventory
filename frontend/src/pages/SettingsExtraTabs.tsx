@@ -655,6 +655,7 @@ export function PaymentMethodsTab() {
         <table className="w-full text-sm">
           <thead className="bg-gray-50 dark:bg-gray-700/50 text-[11px] uppercase tracking-wide text-gray-500">
             <tr>
+              <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
               <th className="px-4 py-2.5 text-left font-semibold">Code</th>
               <th className="px-4 py-2.5 text-left font-semibold">Name</th>
               <th className="px-4 py-2.5 text-left font-semibold">Reference Required</th>
@@ -665,11 +666,12 @@ export function PaymentMethodsTab() {
           <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
             {isLoading ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-gray-400">Loading payment methods...</td>
+                <td colSpan={6} className="px-4 py-8 text-center text-gray-400">Loading payment methods...</td>
               </tr>
             ) : (
-              rows.map((r) => (
+              rows.map((r, idx) => (
                 <tr key={r.id}>
+                  <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                   <td className="px-4 py-2.5 font-mono text-xs">{r.code}</td>
                   <td className="px-4 py-2.5 font-semibold">{r.name}</td>
                   <td className="px-4 py-2.5">{Number(r.requires_reference) === 1 ? 'Yes' : 'No'}</td>

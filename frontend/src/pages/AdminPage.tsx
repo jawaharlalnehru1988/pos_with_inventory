@@ -55,6 +55,7 @@ export function AdminPage({ initialTab = 'users' }: { initialTab?: AdminTab }) {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">Name</th>
                   <th className="text-left px-4 py-3 font-semibold">Username</th>
                   <th className="text-left px-4 py-3 font-semibold">Role</th>
@@ -63,8 +64,9 @@ export function AdminPage({ initialTab = 'users' }: { initialTab?: AdminTab }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
-                {(d?.users ?? []).map((u) => (
+                {(d?.users ?? []).map((u, idx) => (
                   <tr key={u.id}>
+                    <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                     <td className="px-4 py-2.5 font-semibold">{u.name}</td>
                     <td className="px-4 py-2.5 font-mono text-xs">{u.username}</td>
                     <td className="px-4 py-2.5 text-xs">{u.role_name || '—'}</td>
@@ -82,6 +84,7 @@ export function AdminPage({ initialTab = 'users' }: { initialTab?: AdminTab }) {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">Code</th>
                   <th className="text-left px-4 py-3 font-semibold">Name</th>
                   <th className="text-left px-4 py-3 font-semibold">Designation</th>
@@ -91,13 +94,14 @@ export function AdminPage({ initialTab = 'users' }: { initialTab?: AdminTab }) {
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {(d?.employees ?? []).length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-gray-400">
+                    <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
                       <Users className="w-7 h-7 mx-auto mb-1 opacity-40" /> No employees recorded yet.
                     </td>
                   </tr>
                 ) : (
-                  d!.employees.map((e) => (
+                  d!.employees.map((e, idx) => (
                     <tr key={e.id}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2.5 font-mono text-xs">{e.employee_code || '—'}</td>
                       <td className="px-4 py-2.5 font-semibold">{e.name}</td>
                       <td className="px-4 py-2.5 text-xs">{e.designation || '—'}</td>
@@ -111,6 +115,7 @@ export function AdminPage({ initialTab = 'users' }: { initialTab?: AdminTab }) {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">Branch / Location</th>
                   <th className="text-left px-4 py-3 font-semibold">Code</th>
                   <th className="text-left px-4 py-3 font-semibold">Type</th>
@@ -119,13 +124,14 @@ export function AdminPage({ initialTab = 'users' }: { initialTab?: AdminTab }) {
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {(d?.branches ?? []).length === 0 ? (
                   <tr>
-                    <td colSpan={3} className="px-4 py-8 text-center text-gray-400">
+                    <td colSpan={4} className="px-4 py-8 text-center text-gray-400">
                       <Building2 className="w-7 h-7 mx-auto mb-1 opacity-40" /> No branch locations found.
                     </td>
                   </tr>
                 ) : (
-                  d!.branches.map((b) => (
+                  d!.branches.map((b, idx) => (
                     <tr key={b.id}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2.5 font-semibold">{b.name}</td>
                       <td className="px-4 py-2.5 font-mono text-xs">{b.code || '—'}</td>
                       <td className="px-4 py-2.5 capitalize text-xs">{b.type || 'branch'}</td>
@@ -138,6 +144,7 @@ export function AdminPage({ initialTab = 'users' }: { initialTab?: AdminTab }) {
             <table className="w-full text-xs">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">Time</th>
                   <th className="text-left px-4 py-3 font-semibold">Module</th>
                   <th className="text-left px-4 py-3 font-semibold">Action</th>
@@ -147,13 +154,14 @@ export function AdminPage({ initialTab = 'users' }: { initialTab?: AdminTab }) {
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {(d?.audit_logs ?? []).length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-gray-400">
+                    <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
                       <ShieldCheck className="w-7 h-7 mx-auto mb-1 opacity-40" /> No audit logs.
                     </td>
                   </tr>
                 ) : (
-                  d!.audit_logs.map((a) => (
+                  d!.audit_logs.map((a, idx) => (
                     <tr key={a.id}>
+                      <td className="px-3 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2 text-gray-500 whitespace-nowrap">{a.created_at}</td>
                       <td className="px-4 py-2 font-semibold capitalize">{a.module}</td>
                       <td className="px-4 py-2 font-mono">{a.action}</td>

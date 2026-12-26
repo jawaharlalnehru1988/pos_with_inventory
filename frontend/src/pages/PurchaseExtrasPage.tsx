@@ -49,6 +49,7 @@ export function PurchaseExtrasPage() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">PO #</th>
                   <th className="text-left px-4 py-3 font-semibold">Supplier</th>
                   <th className="text-left px-4 py-3 font-semibold">Date</th>
@@ -58,10 +59,11 @@ export function PurchaseExtrasPage() {
               </thead>
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {(d?.purchase_orders ?? []).length === 0 ? (
-                  <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">No purchase orders found.</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400">No purchase orders found.</td></tr>
                 ) : (
-                  d!.purchase_orders.map((po) => (
+                  d!.purchase_orders.map((po, idx) => (
                     <tr key={po.id}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2.5 font-semibold text-[#8a4b18] dark:text-[#f6d365]">{po.po_number || po.order_no || `#${po.id}`}</td>
                       <td className="px-4 py-2.5">{po.supplier_name || '—'}</td>
                       <td className="px-4 py-2.5 text-xs">{po.order_date || '—'}</td>
@@ -76,6 +78,7 @@ export function PurchaseExtrasPage() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">Return #</th>
                   <th className="text-left px-4 py-3 font-semibold">Purchase #</th>
                   <th className="text-left px-4 py-3 font-semibold">Supplier</th>
@@ -85,10 +88,11 @@ export function PurchaseExtrasPage() {
               </thead>
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {(d?.purchase_returns ?? []).length === 0 ? (
-                  <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">No purchase returns recorded.</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400">No purchase returns recorded.</td></tr>
                 ) : (
-                  d!.purchase_returns.map((r) => (
+                  d!.purchase_returns.map((r, idx) => (
                     <tr key={r.id}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2.5 font-semibold text-[#8a4b18] dark:text-[#f6d365]">{r.return_no}</td>
                       <td className="px-4 py-2.5 text-xs">{r.purchase_no || '—'}</td>
                       <td className="px-4 py-2.5">{r.supplier_name || '—'}</td>
@@ -103,6 +107,7 @@ export function PurchaseExtrasPage() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">Date</th>
                   <th className="text-left px-4 py-3 font-semibold">Purchase #</th>
                   <th className="text-left px-4 py-3 font-semibold">Supplier</th>
@@ -112,10 +117,11 @@ export function PurchaseExtrasPage() {
               </thead>
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {(d?.supplier_payments ?? []).length === 0 ? (
-                  <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">No supplier payments recorded.</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400">No supplier payments recorded.</td></tr>
                 ) : (
-                  d!.supplier_payments.map((p) => (
+                  d!.supplier_payments.map((p, idx) => (
                     <tr key={p.id}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2.5 text-xs">{p.payment_date}</td>
                       <td className="px-4 py-2.5 font-semibold">{p.purchase_no}</td>
                       <td className="px-4 py-2.5">{p.supplier_name || '—'}</td>

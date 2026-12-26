@@ -217,6 +217,7 @@ export function FinancePage() {
         <table className="w-full text-sm">
           <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
             <tr>
+              <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
               <th className="text-left px-4 py-3 font-semibold">Voucher #</th>
               <th className="text-left px-4 py-3 font-semibold">Date</th>
               <th className="text-left px-4 py-3 font-semibold">{tab === 'expenses' ? 'Category / Description' : 'Source'}</th>
@@ -227,13 +228,14 @@ export function FinancePage() {
           </thead>
           <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
             {isLoading ? (
-              <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400">Loading...</td></tr>
+              <tr><td colSpan={7} className="px-4 py-8 text-center text-gray-400">Loading...</td></tr>
             ) : tab === 'expenses' ? (
               (d?.expenses ?? []).length === 0 ? (
-                <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400">No expenses recorded.</td></tr>
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-gray-400">No expenses recorded.</td></tr>
               ) : (
-                d!.expenses.map((e) => (
+                d!.expenses.map((e, idx) => (
                   <tr key={e.id}>
+                    <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                     <td className="px-4 py-2.5 font-semibold text-[#8a4b18] dark:text-[#f6d365]">{e.expense_no}</td>
                     <td className="px-4 py-2.5 text-xs">{e.expense_date}</td>
                     <td className="px-4 py-2.5 text-xs">
@@ -253,10 +255,11 @@ export function FinancePage() {
                 ))
               )
             ) : (d?.income ?? []).length === 0 ? (
-              <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400">No income recorded.</td></tr>
+              <tr><td colSpan={7} className="px-4 py-8 text-center text-gray-400">No income recorded.</td></tr>
             ) : (
-              d!.income.map((i) => (
+              d!.income.map((i, idx) => (
                 <tr key={i.id}>
+                  <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                   <td className="px-4 py-2.5 font-semibold text-[#8a4b18] dark:text-[#f6d365]">{i.income_no}</td>
                   <td className="px-4 py-2.5 text-xs">{i.income_date}</td>
                   <td className="px-4 py-2.5 text-xs">

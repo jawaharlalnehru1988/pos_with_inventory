@@ -91,6 +91,7 @@ export function SalesExtrasPage({ initialTab = 'quotations' }: { initialTab?: Sa
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">Quotation #</th>
                   <th className="text-left px-4 py-3 font-semibold">Customer</th>
                   <th className="text-left px-4 py-3 font-semibold">Date</th>
@@ -101,10 +102,11 @@ export function SalesExtrasPage({ initialTab = 'quotations' }: { initialTab?: Sa
               </thead>
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {(d?.quotations ?? []).length === 0 ? (
-                  <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400">No quotations found.</td></tr>
+                  <tr><td colSpan={7} className="px-4 py-8 text-center text-gray-400">No quotations found.</td></tr>
                 ) : (
-                  d!.quotations.map((q) => (
+                  d!.quotations.map((q, idx) => (
                     <tr key={q.id}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2.5 font-semibold text-[#8a4b18] dark:text-[#f6d365]">{q.quotation_no}</td>
                       <td className="px-4 py-2.5">{q.customer_name || 'Walk-in'}</td>
                       <td className="px-4 py-2.5 text-xs">{q.quotation_date}</td>
@@ -124,6 +126,7 @@ export function SalesExtrasPage({ initialTab = 'quotations' }: { initialTab?: Sa
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">Return #</th>
                   <th className="text-left px-4 py-3 font-semibold">Invoice #</th>
                   <th className="text-left px-4 py-3 font-semibold">Customer</th>
@@ -133,10 +136,11 @@ export function SalesExtrasPage({ initialTab = 'quotations' }: { initialTab?: Sa
               </thead>
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {(d?.sales_returns ?? []).length === 0 ? (
-                  <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">No sales returns recorded.</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400">No sales returns recorded.</td></tr>
                 ) : (
-                  d!.sales_returns.map((r) => (
+                  d!.sales_returns.map((r, idx) => (
                     <tr key={r.id}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2.5 font-semibold text-[#8a4b18] dark:text-[#f6d365]">{r.return_no}</td>
                       <td className="px-4 py-2.5 text-xs">{r.invoice_no || '—'}</td>
                       <td className="px-4 py-2.5">{r.customer_name || 'Cash Sales'}</td>
@@ -151,6 +155,7 @@ export function SalesExtrasPage({ initialTab = 'quotations' }: { initialTab?: Sa
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">Note #</th>
                   <th className="text-left px-4 py-3 font-semibold">Customer</th>
                   <th className="text-left px-4 py-3 font-semibold">Date</th>
@@ -160,10 +165,11 @@ export function SalesExtrasPage({ initialTab = 'quotations' }: { initialTab?: Sa
               </thead>
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {(d?.credit_notes ?? []).length === 0 ? (
-                  <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">No credit notes found.</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400">No credit notes found.</td></tr>
                 ) : (
-                  d!.credit_notes.map((n) => (
+                  d!.credit_notes.map((n, idx) => (
                     <tr key={n.id}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2.5 font-semibold text-[#8a4b18] dark:text-[#f6d365]">{n.note_no}</td>
                       <td className="px-4 py-2.5">{n.customer_name || '—'}</td>
                       <td className="px-4 py-2.5 text-xs">{n.note_date}</td>
@@ -178,6 +184,7 @@ export function SalesExtrasPage({ initialTab = 'quotations' }: { initialTab?: Sa
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">Date</th>
                   <th className="text-left px-4 py-3 font-semibold">Customer</th>
                   <th className="text-left px-4 py-3 font-semibold">Method</th>
@@ -186,10 +193,11 @@ export function SalesExtrasPage({ initialTab = 'quotations' }: { initialTab?: Sa
               </thead>
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {(d?.customer_payments ?? []).length === 0 ? (
-                  <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">No customer payments recorded.</td></tr>
+                  <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">No customer payments recorded.</td></tr>
                 ) : (
-                  d!.customer_payments.map((p) => (
+                  d!.customer_payments.map((p, idx) => (
                     <tr key={p.id}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2.5 text-xs">{p.payment_date}</td>
                       <td className="px-4 py-2.5 font-semibold">{p.customer_name || '—'}</td>
                       <td className="px-4 py-2.5 uppercase text-xs">{p.payment_method || '—'}</td>
@@ -203,6 +211,7 @@ export function SalesExtrasPage({ initialTab = 'quotations' }: { initialTab?: Sa
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">Claim #</th>
                   <th className="text-left px-4 py-3 font-semibold">Customer</th>
                   <th className="text-right px-4 py-3 font-semibold">Points</th>
@@ -213,10 +222,11 @@ export function SalesExtrasPage({ initialTab = 'quotations' }: { initialTab?: Sa
               </thead>
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {(d?.reward_claims ?? []).length === 0 ? (
-                  <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400">No reward claims found.</td></tr>
+                  <tr><td colSpan={7} className="px-4 py-8 text-center text-gray-400">No reward claims found.</td></tr>
                 ) : (
-                  d!.reward_claims.map((r) => (
+                  d!.reward_claims.map((r, idx) => (
                     <tr key={r.id}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2.5 font-semibold">{r.claim_no || `#${r.id}`}</td>
                       <td className="px-4 py-2.5">{r.customer_name || '—'}</td>
                       <td className="px-4 py-2.5 text-right font-bold">{r.points_claimed ?? r.points ?? 0}</td>

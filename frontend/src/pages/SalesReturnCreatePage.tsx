@@ -215,6 +215,7 @@ export function SalesReturnCreatePage() {
               <table className="w-full text-xs sm:text-sm">
                 <thead className="bg-gray-50 dark:bg-gray-700/40 text-xs text-gray-500 border-b border-[#e6e8ee] dark:border-gray-700">
                   <tr>
+                    <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                     <th className="text-left px-4 py-2.5 font-semibold">Product</th>
                     <th className="text-right px-3 py-2.5 font-semibold">Returnable</th>
                     <th className="text-right px-3 py-2.5 font-semibold">Price</th>
@@ -224,25 +225,26 @@ export function SalesReturnCreatePage() {
                 <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                   {loadingItems ? (
                     <tr>
-                      <td colSpan={4} className="px-4 py-6 text-center text-gray-400">
+                      <td colSpan={5} className="px-4 py-6 text-center text-gray-400">
                         Loading invoice items...
                       </td>
                     </tr>
                   ) : !saleId ? (
                     <tr>
-                      <td colSpan={4} className="px-4 py-6 text-center text-gray-400">
+                      <td colSpan={5} className="px-4 py-6 text-center text-gray-400">
                         Select an invoice to see its items.
                       </td>
                     </tr>
                   ) : items.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="px-4 py-6 text-center text-gray-400">
+                      <td colSpan={5} className="px-4 py-6 text-center text-gray-400">
                         No returnable items found.
                       </td>
                     </tr>
                   ) : (
                     items.map((it, idx) => (
                       <tr key={it.sale_item_id}>
+                        <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                         <td className="px-4 py-2.5">{it.product_name}</td>
                         <td className="px-3 py-2.5 text-right whitespace-nowrap">
                           {Number(it.remaining || 0).toFixed(4)}

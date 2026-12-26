@@ -66,13 +66,15 @@ export function HrAndSystemPage() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">Role</th>
                   <th className="text-left px-4 py-3 font-semibold">Description</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
-                {(hr?.roles ?? []).map((r) => (
+                {(hr?.roles ?? []).map((r, idx) => (
                   <tr key={r.id}>
+                    <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                     <td className="px-4 py-2.5 font-semibold text-[#8a4b18] dark:text-[#f6d365]">{r.name}</td>
                     <td className="px-4 py-2.5 text-xs text-gray-600 dark:text-gray-300">{r.description || '—'}</td>
                   </tr>
@@ -83,6 +85,7 @@ export function HrAndSystemPage() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">Date</th>
                   <th className="text-left px-4 py-3 font-semibold">Employee</th>
                   <th className="text-center px-4 py-3 font-semibold">Status</th>
@@ -90,10 +93,11 @@ export function HrAndSystemPage() {
               </thead>
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {(hr?.attendance ?? []).length === 0 ? (
-                  <tr><td colSpan={3} className="px-4 py-8 text-center text-gray-400">No attendance records yet.</td></tr>
+                  <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">No attendance records yet.</td></tr>
                 ) : (
-                  hr!.attendance.map((a) => (
+                  hr!.attendance.map((a, idx) => (
                     <tr key={a.id}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2.5 text-xs">{a.attendance_date}</td>
                       <td className="px-4 py-2.5 font-semibold">{a.employee_name || '—'}</td>
                       <td className="px-4 py-2.5 text-center capitalize text-xs">{a.status}</td>
@@ -106,6 +110,7 @@ export function HrAndSystemPage() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">Month</th>
                   <th className="text-left px-4 py-3 font-semibold">Employee</th>
                   <th className="text-right px-4 py-3 font-semibold">Net Salary</th>
@@ -114,10 +119,11 @@ export function HrAndSystemPage() {
               </thead>
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {(hr?.salaries ?? []).length === 0 ? (
-                  <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">No salary records yet.</td></tr>
+                  <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">No salary records yet.</td></tr>
                 ) : (
-                  hr!.salaries.map((s) => (
+                  hr!.salaries.map((s, idx) => (
                     <tr key={s.id}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2.5 text-xs">{s.month_year}</td>
                       <td className="px-4 py-2.5 font-semibold">{s.employee_name || '—'}</td>
                       <td className="px-4 py-2.5 text-right font-bold">{formatMoney(s.net_salary ?? 0)}</td>
@@ -131,6 +137,7 @@ export function HrAndSystemPage() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">Time</th>
                   <th className="text-left px-4 py-3 font-semibold">Recipient</th>
                   <th className="text-left px-4 py-3 font-semibold">Template</th>
@@ -139,10 +146,11 @@ export function HrAndSystemPage() {
               </thead>
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {(sys?.whatsapp_logs ?? []).length === 0 ? (
-                  <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">No WhatsApp messages logged yet.</td></tr>
+                  <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">No WhatsApp messages logged yet.</td></tr>
                 ) : (
-                  sys!.whatsapp_logs.map((w) => (
+                  sys!.whatsapp_logs.map((w, idx) => (
                     <tr key={w.id}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2.5 text-xs">{w.created_at}</td>
                       <td className="px-4 py-2.5 font-mono text-xs">{w.recipient_phone || '—'}</td>
                       <td className="px-4 py-2.5 text-xs">{w.template_name || '—'}</td>
@@ -156,6 +164,7 @@ export function HrAndSystemPage() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/50 text-xs text-gray-500 uppercase">
                 <tr>
+                  <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-3 font-semibold">Created</th>
                   <th className="text-left px-4 py-3 font-semibold">Backup File</th>
                   <th className="text-center px-4 py-3 font-semibold">Status</th>
@@ -163,10 +172,11 @@ export function HrAndSystemPage() {
               </thead>
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {(sys?.backups ?? []).length === 0 ? (
-                  <tr><td colSpan={3} className="px-4 py-8 text-center text-gray-400">No database backups recorded yet.</td></tr>
+                  <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">No database backups recorded yet.</td></tr>
                 ) : (
-                  sys!.backups.map((b) => (
+                  sys!.backups.map((b, idx) => (
                     <tr key={b.id}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2.5 text-xs">{b.created_at}</td>
                       <td className="px-4 py-2.5 font-mono text-xs">{b.filename || '—'}</td>
                       <td className="px-4 py-2.5 text-center capitalize text-xs">{b.status}</td>

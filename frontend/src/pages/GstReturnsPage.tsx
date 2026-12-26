@@ -191,6 +191,7 @@ export function GstReturnsPage() {
                 <table className="w-full text-xs">
                   <thead className="border-b border-[#e6e8ee] dark:border-gray-700 text-gray-500">
                     <tr>
+                      <th className="text-center px-2 py-2 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                       <th className="text-left py-2 px-2">Recipient GSTIN</th>
                       <th className="text-right py-2 px-2">Invoices</th>
                       <th className="text-right py-2 px-2">Invoice value</th>
@@ -198,10 +199,11 @@ export function GstReturnsPage() {
                   </thead>
                   <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                     {b2bRows.length === 0 ? (
-                      <tr><td colSpan={3} className="py-3 px-2 text-gray-400">No B2B invoices in this period.</td></tr>
+                      <tr><td colSpan={4} className="py-3 px-2 text-gray-400">No B2B invoices in this period.</td></tr>
                     ) : (
                       b2bRows.map((g, idx) => (
                         <tr key={idx}>
+                          <td className="px-2 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                           <td className="py-2 px-2">{g.ctin || ''}</td>
                           <td className="py-2 px-2 text-right">{(g.inv ?? []).length}</td>
                           <td className="py-2 px-2 text-right">
@@ -223,6 +225,7 @@ export function GstReturnsPage() {
                 <table className="w-full text-xs">
                   <thead className="border-b border-[#e6e8ee] dark:border-gray-700 text-gray-500">
                     <tr>
+                      <th className="text-center px-2 py-2 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                       <th className="text-left py-2 px-2">Section</th>
                       <th className="text-left py-2 px-2">POS</th>
                       <th className="text-right py-2 px-2">Rate %</th>
@@ -232,32 +235,45 @@ export function GstReturnsPage() {
                   </thead>
                   <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                     {b2clRows.length === 0 && b2csRows.length === 0 ? (
-                      <tr><td colSpan={5} className="py-3 px-2 text-gray-400">No B2C supplies in this period.</td></tr>
+                      <tr><td colSpan={6} className="py-3 px-2 text-gray-400">No B2C supplies in this period.</td></tr>
                     ) : (
-                      <>
-                        {b2clRows.flatMap((g, gi) =>
-                          (g.inv ?? []).map((inv, ii) => (
-                            <tr key={`b2cl-${gi}-${ii}`}>
-                              <td className="py-2 px-2">B2CL</td>
-                              <td className="py-2 px-2">{g.pos || ''}</td>
-                              <td className="py-2 px-2 text-right">—</td>
-                              <td className="py-2 px-2 text-right">{rsMoney(inv.val)}</td>
-                              <td className="py-2 px-2 text-right text-gray-400">invoice-wise</td>
-                            </tr>
-                          ))
-                        )}
-                        {b2csRows.map((r, idx) => (
-                          <tr key={`b2cs-${idx}`}>
-                            <td className="py-2 px-2">B2CS</td>
-                            <td className="py-2 px-2">{r.pos || ''}</td>
-                            <td className="py-2 px-2 text-right">{Number(r.rt ?? 0)}</td>
-                            <td className="py-2 px-2 text-right">{rsMoney(r.txval)}</td>
-                            <td className="py-2 px-2 text-right">
-                              {rsMoney(Number(r.camt ?? 0) + Number(r.samt ?? 0) + Number(r.iamt ?? 0))}
-                            </td>
-                          </tr>
-                        ))}
-                      </>
+                      (() => {
+                        let b2cRowNo = 0;
+                        return (
+                          <>
+                            {b2clRows.flatMap((g, gi) =>
+                              (g.inv ?? []).map((inv, ii) => {
+                                b2cRowNo += 1;
+                                return (
+                                  <tr key={`b2cl-${gi}-${ii}`}>
+                                    <td className="px-2 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{b2cRowNo}</td>
+                                    <td className="py-2 px-2">B2CL</td>
+                                    <td className="py-2 px-2">{g.pos || ''}</td>
+                                    <td className="py-2 px-2 text-right">—</td>
+                                    <td className="py-2 px-2 text-right">{rsMoney(inv.val)}</td>
+                                    <td className="py-2 px-2 text-right text-gray-400">invoice-wise</td>
+                                  </tr>
+                                );
+                              })
+                            )}
+                            {b2csRows.map((r, idx) => {
+                              b2cRowNo += 1;
+                              return (
+                                <tr key={`b2cs-${idx}`}>
+                                  <td className="px-2 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{b2cRowNo}</td>
+                                  <td className="py-2 px-2">B2CS</td>
+                                  <td className="py-2 px-2">{r.pos || ''}</td>
+                                  <td className="py-2 px-2 text-right">{Number(r.rt ?? 0)}</td>
+                                  <td className="py-2 px-2 text-right">{rsMoney(r.txval)}</td>
+                                  <td className="py-2 px-2 text-right">
+                                    {rsMoney(Number(r.camt ?? 0) + Number(r.samt ?? 0) + Number(r.iamt ?? 0))}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </>
+                        );
+                      })()
                     )}
                   </tbody>
                 </table>
@@ -272,6 +288,7 @@ export function GstReturnsPage() {
                 <table className="w-full text-xs">
                   <thead className="border-b border-[#e6e8ee] dark:border-gray-700 text-gray-500">
                     <tr>
+                      <th className="text-center px-2 py-2 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                       <th className="text-left py-2 px-2">HSN</th>
                       <th className="text-left py-2 px-2">Description</th>
                       <th className="text-left py-2 px-2">UQC</th>
@@ -282,10 +299,11 @@ export function GstReturnsPage() {
                   </thead>
                   <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                     {hsnRows.length === 0 ? (
-                      <tr><td colSpan={6} className="py-3 px-2 text-gray-400">No HSN rows in this period.</td></tr>
+                      <tr><td colSpan={7} className="py-3 px-2 text-gray-400">No HSN rows in this period.</td></tr>
                     ) : (
                       hsnRows.map((r, idx) => (
                         <tr key={idx}>
+                          <td className="px-2 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                           <td className="py-2 px-2">{r.hsn_sc || ''}</td>
                           <td className="py-2 px-2">{r.desc || ''}</td>
                           <td className="py-2 px-2">{r.uqc || ''}</td>
@@ -311,6 +329,7 @@ export function GstReturnsPage() {
                 <table className="w-full text-xs">
                   <thead className="border-b border-[#e6e8ee] dark:border-gray-700 text-gray-500">
                     <tr>
+                      <th className="text-center px-2 py-2 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                       <th className="text-left py-2 px-2">Head</th>
                       <th className="text-right py-2 px-2">Taxable</th>
                       <th className="text-right py-2 px-2">IGST</th>
@@ -320,6 +339,7 @@ export function GstReturnsPage() {
                   </thead>
                   <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                     <tr>
+                      <td className="px-2 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">1</td>
                       <td className="py-2 px-2">Outward taxable supplies</td>
                       <td className="py-2 px-2 text-right">{rsMoney(gstr3b?.sup_details?.osup_det?.txval)}</td>
                       <td className="py-2 px-2 text-right">{rsMoney(gstr3b?.sup_details?.osup_det?.iamt)}</td>
@@ -327,6 +347,7 @@ export function GstReturnsPage() {
                       <td className="py-2 px-2 text-right">{rsMoney(gstr3b?.sup_details?.osup_det?.samt)}</td>
                     </tr>
                     <tr>
+                      <td className="px-2 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">2</td>
                       <td className="py-2 px-2">ITC available</td>
                       <td className="py-2 px-2 text-right text-gray-400">—</td>
                       <td className="py-2 px-2 text-right">{rsMoney(gstr3b?.itc_elg?.itc_avl?.[0]?.iamt)}</td>
@@ -334,6 +355,7 @@ export function GstReturnsPage() {
                       <td className="py-2 px-2 text-right">{rsMoney(gstr3b?.itc_elg?.itc_avl?.[0]?.samt)}</td>
                     </tr>
                     <tr className="font-semibold">
+                      <td className="px-2 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">3</td>
                       <td className="py-2 px-2">Net ITC</td>
                       <td className="py-2 px-2 text-right text-gray-400">—</td>
                       <td className="py-2 px-2 text-right">{rsMoney(gstr3b?.itc_elg?.itc_net?.iamt)}</td>
@@ -353,6 +375,7 @@ export function GstReturnsPage() {
                 <table className="w-full text-xs">
                   <thead className="border-b border-[#e6e8ee] dark:border-gray-700 text-gray-500">
                     <tr>
+                      <th className="text-center px-2 py-2 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                       <th className="text-left py-2 px-2">Head</th>
                       <th className="text-right py-2 px-2">Tax</th>
                       <th className="text-right py-2 px-2">Credit</th>
@@ -367,10 +390,11 @@ export function GstReturnsPage() {
                         ['sgst', 'SGST'],
                         ['cess', 'Cess'],
                       ] as const
-                    ).map(([k, lbl]) => {
+                    ).map(([k, lbl], idx) => {
                       const head = txpd[k] ?? {};
                       return (
                         <tr key={k}>
+                          <td className="px-2 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                           <td className="py-2 px-2">{lbl}</td>
                           <td className="py-2 px-2 text-right">{rsMoney(head.tx)}</td>
                           <td className="py-2 px-2 text-right">{rsMoney(head.citc)}</td>

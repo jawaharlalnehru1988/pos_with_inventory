@@ -126,6 +126,7 @@ export function CreditNotesPage() {
           <table className="w-full text-xs sm:text-sm">
             <thead className="bg-gray-50 dark:bg-gray-700/40 text-xs text-gray-500 dark:text-gray-400 border-b border-[#e6e8ee] dark:border-gray-700">
               <tr>
+                <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                 <th className="text-left px-4 py-2.5 font-semibold">Credit note</th>
                 <th className="text-left px-3 py-2.5 font-semibold">Date</th>
                 <th className="text-left px-3 py-2.5 font-semibold">Customer</th>
@@ -138,12 +139,13 @@ export function CreditNotesPage() {
             </thead>
             <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
               {isLoading ? (
-                <tr><td colSpan={8} className="px-4 py-8 text-center text-gray-400">Loading credit notes...</td></tr>
+                <tr><td colSpan={9} className="px-4 py-8 text-center text-gray-400">Loading credit notes...</td></tr>
               ) : paginated.length === 0 ? (
-                <tr><td colSpan={8} className="px-4 py-8 text-center text-gray-400">No credit notes found.</td></tr>
+                <tr><td colSpan={9} className="px-4 py-8 text-center text-gray-400">No credit notes found.</td></tr>
               ) : (
-                paginated.map((row) => (
+                paginated.map((row, idx) => (
                   <tr key={row.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                    <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{startIdx + idx + 1}</td>
                     <td className="px-4 py-2.5 font-semibold whitespace-nowrap">{row.note_no}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap">{formatDateShort(row.note_date)}</td>
                     <td className="px-3 py-2.5">{row.customer_name || '-'}</td>

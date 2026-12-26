@@ -169,6 +169,7 @@ export function BranchLocationsPage() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 dark:bg-gray-700/50 border-y border-[#e6e8ee] dark:border-gray-700">
               <tr>
+                <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                 <SortTh label="Name" sortKey="name" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                 <SortTh label="Code" sortKey="code" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                 <SortTh label="Type" sortKey="type" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
@@ -182,17 +183,18 @@ export function BranchLocationsPage() {
             <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
               {isLoading ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-gray-400">Loading locations...</td>
+                  <td colSpan={9} className="px-4 py-10 text-center text-gray-400">Loading locations...</td>
                 </tr>
               ) : pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-gray-400">No locations found.</td>
+                  <td colSpan={9} className="px-4 py-10 text-center text-gray-400">No locations found.</td>
                 </tr>
               ) : (
-                pageRows.map((r) => {
+                pageRows.map((r, idx) => {
                   const isActive = Number(r.status) === 1;
                   return (
                     <tr key={r.id} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/30">
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{(safePage - 1) * perPage + idx + 1}</td>
                       <td className="px-4 py-2.5 font-semibold text-gray-900 dark:text-white">{r.name}</td>
                       <td className="px-4 py-2.5 font-mono text-xs">{r.code}</td>
                       <td className="px-4 py-2.5 capitalize">{r.type}</td>

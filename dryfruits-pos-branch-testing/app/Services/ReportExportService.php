@@ -55,6 +55,18 @@ final class ReportExportService
             $periodLabel = "Up to: {$to}";
         }
 
+        if (
+            $columns !== []
+            && (string) ($columns[0]['key'] ?? '') !== '__sno__'
+            && strtolower(trim((string) ($columns[0]['label'] ?? ''))) !== 's.no'
+        ) {
+            array_unshift($columns, ['key' => '__sno__', 'label' => 'S.No', 'format' => 'text']);
+            foreach ($rows as $rIndex => &$rData) {
+                $rData['__sno__'] = (string) ($rIndex + 1);
+            }
+            unset($rData);
+        }
+
         $hasTotals = false;
         foreach ($columns as $col) {
             $k = (string) ($col['key'] ?? '');
@@ -170,7 +182,7 @@ final class ReportExportService
         if ($format === 'pdf') {
             try {
                 $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                $orientation = count($columns) > 7 ? 'landscape' : 'portrait';
+                $orientation = count($columns) > 8 ? 'landscape' : 'portrait';
                 $html = '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'
                     . '<title>' . $escape($title) . '</title>'
                     . '<style>'

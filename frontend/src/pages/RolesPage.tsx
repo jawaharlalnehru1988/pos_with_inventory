@@ -218,6 +218,7 @@ export function RolesPage() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 dark:bg-gray-700/50 border-y border-[#e6e8ee] dark:border-gray-700">
               <tr>
+                <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                 <SortTh label="Role" sortKey="name" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                 <SortTh label="Description" sortKey="description" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                 <SortTh label="Permissions" sortKey="permission_count" activeKey={sortKey} dir={sortDir} onSort={handleSort} align="right" />
@@ -229,17 +230,18 @@ export function RolesPage() {
             <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
               {isLoading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-gray-400">Loading roles...</td>
+                  <td colSpan={7} className="px-4 py-10 text-center text-gray-400">Loading roles...</td>
                 </tr>
               ) : pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-gray-400">No roles found.</td>
+                  <td colSpan={7} className="px-4 py-10 text-center text-gray-400">No roles found.</td>
                 </tr>
               ) : (
-                pageRows.map((r) => {
+                pageRows.map((r, idx) => {
                   const isSystem = Number(r.is_system || 0) === 1;
                   return (
                     <tr key={r.id} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/30">
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{(safePage - 1) * perPage + idx + 1}</td>
                       <td className="px-4 py-2.5 font-semibold text-gray-900 dark:text-white">{r.name}</td>
                       <td className="px-4 py-2.5 text-gray-600 dark:text-gray-300">{r.description || '—'}</td>
                       <td className="px-4 py-2.5 text-right">{fmtNum(Number(r.permission_count || 0), 0)}</td>

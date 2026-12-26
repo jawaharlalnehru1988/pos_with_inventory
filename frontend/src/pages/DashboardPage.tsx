@@ -298,6 +298,7 @@ export function DashboardPage({ dailyOnly = false }: { dailyOnly?: boolean }) {
             <table className="w-full text-xs sm:text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/40 text-xs text-gray-500 dark:text-gray-400 border-b border-[#e6e8ee] dark:border-gray-700">
                 <tr>
+                  <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-3.5 py-2.5 font-semibold">Invoice</th>
                   <th className="text-left px-3 py-2.5 font-semibold">Date</th>
                   <th className="text-left px-3 py-2.5 font-semibold">Type</th>
@@ -308,11 +309,12 @@ export function DashboardPage({ dailyOnly = false }: { dailyOnly?: boolean }) {
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {d.recent_sales.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-6 text-center text-gray-400">No sales yet.</td>
+                    <td colSpan={6} className="px-4 py-6 text-center text-gray-400">No sales yet.</td>
                   </tr>
                 ) : (
                   d.recent_sales.map((r, idx) => (
                     <tr key={r.invoice_no || idx}>
+                      <td className="px-3 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-3.5 py-2 font-bold text-gray-900 dark:text-white">{r.invoice_no}</td>
                       <td className="px-3 py-2 text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap">{r.sale_date}</td>
                       <td className="px-3 py-2 capitalize">{r.sale_type}</td>
@@ -344,6 +346,7 @@ export function DashboardPage({ dailyOnly = false }: { dailyOnly?: boolean }) {
             <table className="w-full text-xs sm:text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/40 text-xs text-gray-500 dark:text-gray-400 border-b border-[#e6e8ee] dark:border-gray-700">
                 <tr>
+                  <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-3.5 py-2.5 font-semibold">Purchase</th>
                   <th className="text-left px-3 py-2.5 font-semibold">Date</th>
                   <th className="text-right px-3 py-2.5 font-semibold">Total</th>
@@ -353,11 +356,12 @@ export function DashboardPage({ dailyOnly = false }: { dailyOnly?: boolean }) {
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {(d.recent_purchases ?? []).length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-4 py-6 text-center text-gray-400">No purchases yet.</td>
+                    <td colSpan={5} className="px-4 py-6 text-center text-gray-400">No purchases yet.</td>
                   </tr>
                 ) : (
                   d.recent_purchases.map((r, idx) => (
                     <tr key={r.purchase_no || idx}>
+                      <td className="px-3 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-3.5 py-2 font-bold text-gray-900 dark:text-white">{r.purchase_no}</td>
                       <td className="px-3 py-2 text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap">{r.purchase_date}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap">{rsMoney(r.total)}</td>
@@ -493,6 +497,7 @@ export function DashboardPage({ dailyOnly = false }: { dailyOnly?: boolean }) {
                   <table className="w-full text-xs">
                     <thead className="bg-gray-50 dark:bg-gray-700/40">
                       <tr>
+                        <th className="text-center px-2 py-2 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                         <th className="text-left px-3 py-2">Product</th>
                         <th className="text-left px-2 py-2">SKU</th>
                         <th className="text-right px-2 py-2">Stock</th>
@@ -502,6 +507,7 @@ export function DashboardPage({ dailyOnly = false }: { dailyOnly?: boolean }) {
                     <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                       {d.negative_stock.map((n, idx) => (
                         <tr key={idx}>
+                          <td className="px-2 py-1.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                           <td className="px-3 py-1.5 font-medium">{n.name}</td>
                           <td className="px-2 py-1.5 font-mono">{n.sku || ''}</td>
                           <td className="px-2 py-1.5 text-right text-red-600 font-bold">{String(n.stock_qty)}</td>

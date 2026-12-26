@@ -118,6 +118,7 @@ export function AccountingPage() {
               <table className="w-full text-xs">
                 <thead className="bg-gray-50 dark:bg-gray-700/50 uppercase text-gray-500">
                   <tr>
+                    <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                     {Object.keys(d!.day_book[0]).map((k) => (
                       <th key={k} className="text-left px-4 py-2.5">{k.replace(/_/g, ' ')}</th>
                     ))}
@@ -126,6 +127,7 @@ export function AccountingPage() {
                 <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                   {d!.day_book.map((row, i) => (
                     <tr key={i}>
+                      <td className="px-3 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{i + 1}</td>
                       {Object.values(row).map((v, j) => (
                         <td key={j} className="px-4 py-2">{String(v ?? '—')}</td>
                       ))}

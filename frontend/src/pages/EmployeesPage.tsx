@@ -201,6 +201,7 @@ export function EmployeesPage() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 dark:bg-gray-700/50 border-y border-[#e6e8ee] dark:border-gray-700">
               <tr>
+                <th className="text-center px-3 py-3 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                 <SortTh label="Code" sortKey="employee_code" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                 <SortTh label="Name" sortKey="name" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                 <SortTh label="Designation" sortKey="designation" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
@@ -215,17 +216,18 @@ export function EmployeesPage() {
             <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
               {isLoading ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-10 text-center text-gray-400">Loading employees...</td>
+                  <td colSpan={10} className="px-4 py-10 text-center text-gray-400">Loading employees...</td>
                 </tr>
               ) : pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-10 text-center text-gray-400">No employees found.</td>
+                  <td colSpan={10} className="px-4 py-10 text-center text-gray-400">No employees found.</td>
                 </tr>
               ) : (
-                pageRows.map((r) => {
+                pageRows.map((r, idx) => {
                   const nextStatus = r.status === 'active' ? 'inactive' : 'active';
                   return (
                     <tr key={r.id} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/30">
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{(safePage - 1) * perPage + idx + 1}</td>
                       <td className="px-4 py-2.5 font-mono text-xs text-gray-700 dark:text-gray-200">{r.employee_code}</td>
                       <td className="px-4 py-2.5">
                         <div className="font-semibold text-gray-900 dark:text-white">{r.name}</div>

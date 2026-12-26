@@ -385,6 +385,7 @@ export function StockPackingFormPage() {
             <table className="w-full text-xs">
               <thead className="bg-gray-50 dark:bg-gray-700/40 text-xs text-gray-500 border-b border-[#e6e8ee] dark:border-gray-700">
                 <tr>
+                  <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <th className="text-left px-4 py-2.5 font-semibold min-w-[200px]">Product <span className="text-red-600">*</span></th>
                   <th className="text-left px-2 py-2.5 font-semibold min-w-[160px]">Pack unit <span className="text-red-600">*</span></th>
                   <th className="text-right px-2 py-2.5 font-semibold w-32">Packs made <span className="text-red-600">*</span></th>
@@ -399,6 +400,7 @@ export function StockPackingFormPage() {
                   const prodBatches = batches.filter((b) => String(b.product_id) === row.product_id);
                   return (
                     <tr key={idx}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2">
                         <select
                           required

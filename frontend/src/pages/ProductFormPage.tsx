@@ -803,6 +803,7 @@ export function ProductFormPage() {
               <table className="w-full text-xs">
                 <thead className="bg-gray-50 dark:bg-gray-700/40 text-xs text-gray-500 border-b border-[#e6e8ee] dark:border-gray-700">
                   <tr>
+                    <th className="text-center px-2 py-2 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                     <th className="text-left px-3 py-2 font-semibold w-[22%]">Unit</th>
                     <th className="text-left px-2 py-2 font-semibold w-[19%]">Conversion to base</th>
                     <th className="text-left px-2 py-2 font-semibold w-[17%]">Purchase price</th>
@@ -815,6 +816,7 @@ export function ProductFormPage() {
                 <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                   {unitRows.map((row, idx) => (
                     <tr key={idx}>
+                      <td className="px-2 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-3 py-2">
                         <select
                           required

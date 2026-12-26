@@ -339,6 +339,7 @@ export function ReportsPage({ reportType = 'sales' }: { reportType?: string }) {
           <table className="w-full text-xs sm:text-sm">
             <thead className="bg-gray-50/70 dark:bg-gray-700/40 border-b border-[#e6e8ee] dark:border-gray-700">
               <tr>
+                <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                 {columns.map((col, idx) => {
                   const isNumeric = col.format === 'money' || col.format === 'number';
                   return (
@@ -359,19 +360,22 @@ export function ReportsPage({ reportType = 'sales' }: { reportType?: string }) {
             <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
               {isLoading ? (
                 <tr>
-                  <td colSpan={Math.max(1, columns.length)} className="px-4 py-8 text-center text-gray-400">
+                  <td colSpan={columns.length + 1} className="px-4 py-8 text-center text-gray-400">
                     Generating report...
                   </td>
                 </tr>
               ) : paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={Math.max(1, columns.length)} className="px-4 py-6 text-center text-gray-500">
+                  <td colSpan={columns.length + 1} className="px-4 py-6 text-center text-gray-500">
                     No records found.
                   </td>
                 </tr>
               ) : (
                 paginated.map((row, rIdx) => (
                   <tr key={rIdx} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                    <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">
+                      {startIdx + rIdx + 1}
+                    </td>
                     {columns.map((col, cIdx) => {
                       const isNumeric = col.format === 'money' || col.format === 'number';
                       return (
@@ -392,6 +396,7 @@ export function ReportsPage({ reportType = 'sales' }: { reportType?: string }) {
             {hasTotals && !isLoading && (
               <tfoot>
                 <tr className="bg-gray-100/80 dark:bg-gray-700/50 border-t border-[#e6e8ee] dark:border-gray-700 font-semibold">
+                  <th className="px-3 py-2.5" />
                   {columns.map((col, idx) => {
                     const isNumeric = col.format === 'money' || col.format === 'number';
                     return (

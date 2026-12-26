@@ -207,6 +207,7 @@ export function PurchaseOrderCreatePage() {
               <table className="w-full text-xs">
                 <thead className="bg-gray-50 dark:bg-gray-700/40 text-xs text-gray-500 border-b border-[#e6e8ee] dark:border-gray-700">
                   <tr>
+                    <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                     <th className="text-left px-3.5 py-2.5 font-semibold">Product</th>
                     <th className="text-left px-2 py-2.5 font-semibold w-[16%]">Unit</th>
                     <th className="text-left px-2 py-2.5 font-semibold w-[12%]">Qty</th>
@@ -218,6 +219,7 @@ export function PurchaseOrderCreatePage() {
                 <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                   {items.map((row, idx) => (
                     <tr key={idx}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-3.5 py-2">
                         <select
                           required

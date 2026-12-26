@@ -183,6 +183,7 @@ export function StockExpiryPage() {
           <table className="w-full text-xs sm:text-sm">
             <thead className="bg-gray-50/70 dark:bg-gray-700/40 border-b border-[#e6e8ee] dark:border-gray-700">
               <tr>
+                <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                 <SortTh label="Product" sortKey="product_name" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-4" />
                 <SortTh label="Batch" sortKey="batch_no" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-3" />
                 <SortTh label="Location" sortKey="location" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-3" />
@@ -198,18 +199,18 @@ export function StockExpiryPage() {
             <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
               {isLoading ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-gray-400">
+                  <td colSpan={9} className="px-4 py-8 text-center text-gray-400">
                     Loading expiring batches...
                   </td>
                 </tr>
               ) : paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-6 text-center text-gray-500 dark:text-gray-400">
+                  <td colSpan={9} className="px-4 py-6 text-center text-gray-500 dark:text-gray-400">
                     No records found.
                   </td>
                 </tr>
               ) : (
-                paginated.map((row) => {
+                paginated.map((row, idx) => {
                   const daysLeft = Number(row.expiry_days ?? 0);
                   const badgeCls =
                     daysLeft < 0
@@ -219,6 +220,7 @@ export function StockExpiryPage() {
                       : 'bg-[#6c757d] text-white';
                   return (
                     <tr key={row.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{startIdx + idx + 1}</td>
                       <td className="px-4 py-2.5 font-semibold text-gray-900 dark:text-white">
                         {row.product_name}
                       </td>

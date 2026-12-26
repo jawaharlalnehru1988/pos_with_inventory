@@ -190,6 +190,7 @@ export function StockTransferViewPage() {
               <table className="w-full text-xs sm:text-sm">
                 <thead className="bg-gray-50/70 dark:bg-gray-700/40 text-[11px] uppercase tracking-wide text-gray-500 border-b border-[#e6e8ee] dark:border-gray-700">
                   <tr>
+                    <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                     <th className="text-left px-4 py-2.5 font-semibold">Product</th>
                     <th className="text-left px-3 py-2.5 font-semibold">Batch</th>
                     <th className="text-left px-3 py-2.5 font-semibold">Source location</th>
@@ -198,8 +199,9 @@ export function StockTransferViewPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
-                  {items.map((item) => (
+                  {items.map((item, idx) => (
                     <tr key={item.id}>
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-4 py-2.5">
                         <div className="font-semibold text-gray-900 dark:text-white">{item.product_name}</div>
                         <div className="text-[11px] text-gray-500">{item.sku || 'No SKU'}</div>

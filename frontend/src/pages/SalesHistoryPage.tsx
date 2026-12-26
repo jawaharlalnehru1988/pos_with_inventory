@@ -502,6 +502,7 @@ export function SalesHistoryPage({
           <table className="w-full text-xs sm:text-sm">
             <thead className="bg-gray-50 dark:bg-gray-700/40 text-xs text-gray-500 dark:text-gray-400 border-b border-[#e6e8ee] dark:border-gray-700">
               <tr>
+                <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                 <th className="text-left px-3.5 py-2.5 font-semibold">Date</th>
                 <th className="text-left px-3 py-2.5 font-semibold">Invoice no.</th>
                 <th className="text-left px-3 py-2.5 font-semibold">Party Name</th>
@@ -516,22 +517,23 @@ export function SalesHistoryPage({
             <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
               {isLoading ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-gray-400">Loading sales...</td>
+                  <td colSpan={10} className="px-4 py-8 text-center text-gray-400">Loading sales...</td>
                 </tr>
               ) : paginatedRows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-gray-400">
+                  <td colSpan={10} className="px-4 py-8 text-center text-gray-400">
                     No sales found for the selected filters.
                   </td>
                 </tr>
               ) : (
-                paginatedRows.map((row) => {
+                paginatedRows.map((row, idx) => {
                   const isCredit = row.payment_status === 'unpaid' || row.payment_status === 'partial';
                   return (
                     <tr
                       key={row.id}
                       className={isCredit ? 'bg-amber-50/80 dark:bg-amber-950/20' : 'hover:bg-gray-50 dark:hover:bg-gray-700/30'}
                     >
+                      <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{startIndex + idx + 1}</td>
                       <td className="px-3.5 py-2.5 whitespace-nowrap">{formatDateDmy(row.sale_date)}</td>
                       <td className="px-3 py-2.5 font-semibold whitespace-nowrap">{row.invoice_no}</td>
                       <td className="px-3 py-2.5">
@@ -674,6 +676,7 @@ export function SalesHistoryPage({
               <table className="w-full border border-[#e6e8ee] dark:border-gray-700">
                 <thead className="bg-gray-50 dark:bg-gray-700/50">
                   <tr>
+                    <th className="text-center px-3 py-2 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                     <th className="text-left px-3 py-2">Item</th>
                     <th className="text-right px-2 py-2">Qty</th>
                     <th className="text-right px-2 py-2">Price</th>
@@ -681,8 +684,9 @@ export function SalesHistoryPage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
-                  {detailRes.data.items.map((it) => (
+                  {detailRes.data.items.map((it, idx) => (
                     <tr key={it.id}>
+                      <td className="px-3 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                       <td className="px-3 py-2 font-medium">{it.product_name || 'Product'}</td>
                       <td className="px-2 py-2 text-right">{it.quantity}</td>
                       <td className="px-2 py-2 text-right">{rsMoney(it.unit_price)}</td>

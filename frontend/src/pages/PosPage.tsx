@@ -1103,6 +1103,7 @@ export function PosPage() {
               <table className="w-full text-xs">
                 <thead className="bg-[#f8fafc] dark:bg-gray-700/40 text-[11px] uppercase text-gray-500 dark:text-gray-400 border-b border-[#e6e8ee] dark:border-gray-700">
                   <tr>
+                    <th className="text-center px-2 py-2 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                     <th className="text-left px-3 py-2 font-bold min-w-[200px]">ITEM</th>
                     <th className="text-center px-2 py-2 font-bold w-16">QTY</th>
                     <th className="text-right px-2 py-2 font-bold w-24">PRICE</th>
@@ -1128,6 +1129,7 @@ export function PosPage() {
 
                     return (
                       <tr key={row.key} className="align-top">
+                        <td className="px-2 py-3.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-1">
                             <ProductCombobox

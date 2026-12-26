@@ -757,6 +757,7 @@ export function StockPage({ initialTab = 'summary' }: { initialTab?: StockTab })
               <table className="w-full text-xs sm:text-sm">
                 <thead className="bg-gray-50/70 dark:bg-gray-700/40 border-b border-[#e6e8ee] dark:border-gray-700">
                   <tr>
+                    <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                     <SortTh label="Product" sortKey="name" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-4" />
                     <SortTh label="Base unit" sortKey="unit" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-3" />
                     <SortTh label="Bulk" sortKey="bulk_qty" activeKey={sortKey} dir={sortDir} onSort={handleSort} align="right" className="px-3" />
@@ -773,24 +774,25 @@ export function StockPage({ initialTab = 'summary' }: { initialTab?: StockTab })
                 <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                   {isLoading ? (
                     <tr>
-                      <td colSpan={11} className="px-4 py-8 text-center text-gray-400">
+                      <td colSpan={12} className="px-4 py-8 text-center text-gray-400">
                         Loading stock summary...
                       </td>
                     </tr>
                   ) : paginatedSummary.length === 0 ? (
                     <tr>
-                      <td colSpan={11} className="px-4 py-8 text-center text-gray-400">
+                      <td colSpan={12} className="px-4 py-8 text-center text-gray-400">
                         No stock records found.
                       </td>
                     </tr>
                   ) : (
-                    paginatedSummary.map((row) => {
+                    paginatedSummary.map((row, rowIdx) => {
                       const low = Number(row.stock_qty ?? 0) <= Number(row.min_stock ?? 0);
                       const packs: PackedPackage[] = Array.isArray(row.packed_packages)
                         ? row.packed_packages
                         : Object.values(row.packed_packages ?? {});
                       return (
                         <tr key={row.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                          <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{startIdx + rowIdx + 1}</td>
                           <td className="px-4 py-2.5">
                             <div className="font-semibold text-gray-900 dark:text-white">{row.name}</div>
                             {row.sku && (
@@ -882,6 +884,7 @@ export function StockPage({ initialTab = 'summary' }: { initialTab?: StockTab })
               <table className="w-full text-xs sm:text-sm">
                 <thead className="bg-gray-50/70 dark:bg-gray-700/40 text-[11px] uppercase tracking-wide text-gray-500 dark:text-gray-400 border-b border-[#e6e8ee] dark:border-gray-700">
                   <tr>
+                    <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                     <th className="text-left px-4 py-2.5 font-semibold">Reference</th>
                     <th className="text-left px-3 py-2.5 font-semibold">Date</th>
                     <th className="text-left px-3 py-2.5 font-semibold">From / To</th>
@@ -895,7 +898,7 @@ export function StockPage({ initialTab = 'summary' }: { initialTab?: StockTab })
                 <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                   {transferDetails.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="px-4 py-6 text-gray-400">
+                      <td colSpan={9} className="px-4 py-6 text-gray-400">
                         No stock transfers recorded yet.
                       </td>
                     </tr>
@@ -909,6 +912,7 @@ export function StockPage({ initialTab = 'summary' }: { initialTab?: StockTab })
                           : `${LEGACY_ORIGIN}/stock/transfers/${row.stock_transfer_id ?? 0}`;
                       return (
                         <tr key={idx} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                          <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{idx + 1}</td>
                           <td className="px-4 py-2.5">
                             <div className="font-semibold">{row.reference_no || '-'}</div>
                             {isBranchTransfer && (
@@ -989,6 +993,7 @@ export function StockPage({ initialTab = 'summary' }: { initialTab?: StockTab })
                 <table className="w-full text-xs sm:text-sm">
                   <thead className="bg-gray-50/70 dark:bg-gray-700/40 border-b border-[#e6e8ee] dark:border-gray-700">
                     <tr>
+                      <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                       <SortTh label="Product" sortKey="name" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-4" />
                       <SortTh label="Category" sortKey="category" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-3" />
                       <SortTh label="In stock" sortKey="stock_qty" activeKey={sortKey} dir={sortDir} onSort={handleSort} align="right" className="px-3" />
@@ -1000,21 +1005,22 @@ export function StockPage({ initialTab = 'summary' }: { initialTab?: StockTab })
                   <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                     {isLoading ? (
                       <tr>
-                        <td colSpan={6} className="px-4 py-8 text-center text-gray-400">
+                        <td colSpan={7} className="px-4 py-8 text-center text-gray-400">
                           Loading low-stock alerts...
                         </td>
                       </tr>
                     ) : paginatedLowStock.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-4 py-8 text-center text-gray-400">
+                        <td colSpan={7} className="px-4 py-8 text-center text-gray-400">
                           No matching low-stock alerts.
                         </td>
                       </tr>
                     ) : (
-                      paginatedLowStock.map((row) => {
+                      paginatedLowStock.map((row, idx) => {
                         const shortfall = Math.max(0, Number(row.min_stock ?? 0) - Number(row.stock_qty ?? 0));
                         return (
                           <tr key={row.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                            <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{startIdx + idx + 1}</td>
                             <td className="px-4 py-2.5">
                               <div className="font-semibold text-gray-900 dark:text-white">{row.name}</div>
                               <div className="text-[11px] text-gray-500 dark:text-gray-400">
@@ -1065,6 +1071,7 @@ export function StockPage({ initialTab = 'summary' }: { initialTab?: StockTab })
             <table className="w-full text-xs sm:text-sm">
               <thead className="bg-gray-50/70 dark:bg-gray-700/40 border-b border-[#e6e8ee] dark:border-gray-700">
                 <tr>
+                  <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <SortTh label="Product" sortKey="product_name" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-4" />
                   <SortTh label="Batch no" sortKey="batch_no" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-3" />
                   <SortTh label="Location" sortKey="location" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-3" />
@@ -1081,18 +1088,18 @@ export function StockPage({ initialTab = 'summary' }: { initialTab?: StockTab })
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={9} className="px-4 py-8 text-center text-gray-400">
+                    <td colSpan={10} className="px-4 py-8 text-center text-gray-400">
                       Loading batches...
                     </td>
                   </tr>
                 ) : paginatedBatches.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="px-4 py-8 text-center text-gray-400">
+                    <td colSpan={10} className="px-4 py-8 text-center text-gray-400">
                       No batches found.
                     </td>
                   </tr>
                 ) : (
-                  paginatedBatches.map((b) => {
+                  paginatedBatches.map((b, idx) => {
                     const expiryDays = b.expiry_days === null || b.expiry_days === undefined ? null : Number(b.expiry_days);
                     const expiryClass =
                       expiryDays !== null && expiryDays < 0
@@ -1103,6 +1110,7 @@ export function StockPage({ initialTab = 'summary' }: { initialTab?: StockTab })
                     const badgeStatus = b.display_status || b.status || 'active';
                     return (
                       <tr key={b.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                        <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{startIdx + idx + 1}</td>
                         <td className="px-4 py-2.5">
                           <div className="font-semibold text-gray-900 dark:text-white">{b.product_name}</div>
                           <div className="text-[11px] text-gray-500 dark:text-gray-400">{b.sku || 'No SKU'}</div>
@@ -1179,6 +1187,7 @@ export function StockPage({ initialTab = 'summary' }: { initialTab?: StockTab })
             <table className="w-full text-xs sm:text-sm">
               <thead className="bg-gray-50/70 dark:bg-gray-700/40 border-b border-[#e6e8ee] dark:border-gray-700">
                 <tr>
+                  <th className="text-center px-3 py-2.5 text-[11px] uppercase tracking-wide font-semibold text-gray-500 dark:text-gray-400 w-12">S.No</th>
                   <SortTh label="Date" sortKey="movement_date" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-4" />
                   <SortTh label="Product" sortKey="product_name" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-3" />
                   <SortTh label="Batch" sortKey="batch_no" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="px-3" />
@@ -1196,22 +1205,23 @@ export function StockPage({ initialTab = 'summary' }: { initialTab?: StockTab })
               <tbody className="divide-y divide-[#e6e8ee] dark:divide-gray-700">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={10} className="px-4 py-8 text-center text-gray-400">
+                    <td colSpan={11} className="px-4 py-8 text-center text-gray-400">
                       Loading stock movements...
                     </td>
                   </tr>
                 ) : paginatedMovements.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="px-4 py-8 text-center text-gray-400">
+                    <td colSpan={11} className="px-4 py-8 text-center text-gray-400">
                       No stock movements found.
                     </td>
                   </tr>
                 ) : (
-                  paginatedMovements.map((m) => {
+                  paginatedMovements.map((m, idx) => {
                     const inward = Number(m.quantity ?? 0) > 0;
                     const refText = m.reference_type ? `${m.reference_type} #${m.reference_id ?? ''}` : '-';
                     return (
                       <tr key={m.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                        <td className="px-3 py-2.5 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">{startIdx + idx + 1}</td>
                         <td className="px-4 py-2.5 whitespace-nowrap">{m.movement_date}</td>
                         <td className="px-3 py-2.5">
                           <div className="font-semibold text-gray-900 dark:text-white">{m.product_name}</div>
